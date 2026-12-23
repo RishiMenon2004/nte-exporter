@@ -13,7 +13,15 @@ from nte_history_exporter.constants import (
 )
 from nte_history_exporter.decoder.server_region import account_region_for_server
 from nte_history_exporter.decoder.achievement import AchievementRecord
-from nte_history_exporter.mappings import ACHIEVEMENTS_BY_CASEFOLD
+from nte_history_exporter.decoder.inventory import InventoryItem, InventorySnapshot
+from nte_history_exporter.mappings import (
+    ACHIEVEMENTS_BY_CASEFOLD,
+    INVENTORY_BY_CASEFOLD,
+    REWARDS_BY_CASEFOLD,
+    STATS,
+)
+
+RANK_BY_QUALITY = {"orange": "S", "purple": "A", "blue": "B"}
 
 
 def build_export_json(
@@ -158,6 +166,142 @@ def build_achievement_export_json(
             export["account_region"] = account_region
     export["categories"] = categories
     return export
+
+
+def build_inventory_export_json(
+    snapshot: InventorySnapshot,
+    *,
+    source: str = "packet_capture",
+    capture_source: str | None = None,
+    user_uid: str | None = None,
+    server_id: str | None = None,
+) -> dict[str, Any]:
+    characters = snapshot.of_kind("character")
+    owners = {character.instance_id: character.item_id for character in characters}
+    warnings = []
+    if snapshot.lost_bunches:
+        warnings.append(
+            {
+                "code": "INVENTORY_DATA_LOST",
+                "reason": (
+                    f"{snapshot.lost_bunches} network message(s) were missed while the inventory "
+                    "loaded, so some items may be absent. Log in again to recapture it."
+                ),
+            }
+        )
+    if not snapshot.complete:
+        warnings.append(
+            {
+                "code": "INVENTORY_INCOMPLETE",
+                "reason": (
+                    "The capture stopped while the inventory was still loading, so items are "
+                    "missing. Log in again and wait until it is captured."
+                ),
+            }
+        )
+    sections = {
+        "characters": [_character_for_export(item) for item in characters],
+        "arcs": [_arc_for_export(item, owners) for item in snapshot.of_kind("arc")],
+        "equipment": [
+            _equipment_for_export(item, owners) for item in snapshot.of_kind("equipment")
+        ],
+        "items": [_item_for_export(item) for item in snapshot.of_kind("item")],
+    }
+
+    export: dict[str, Any] = {
+        "format": "nte-inventory-export",
+        "format_version": 1,
+        "game": GAME_NAME,
+        "source": source,
+    }
+    if capture_source:
+        export["capture_source"] = capture_source
+    export["exporter"] = {"name": EXPORTER_NAME, "version": __version__}
+    export["scan"] = {
+        **{section: len(records) for section, records in sections.items()},
+        "warnings": warnings,
+    }
+    normalized_user_uid = user_uid.strip() if user_uid else ""
+    normalized_server_id = str(server_id).strip() if server_id else ""
+    if normalized_user_uid:
+        export["user_uid"] = normalized_user_uid
+    if normalized_server_id:
+        export["server_id"] = normalized_server_id
+        account_region = account_region_for_server(normalized_server_id)
+        if account_region:
+            export["account_region"] = account_region
+    export.update(sections)
+    return export
+
+
+def _reward_record(item: InventoryItem) -> dict[str, Any]:
+    meta = REWARDS_BY_CASEFOLD.get(item.item_id.casefold(), {})
+    return {
+        # 64-bit, so a string: JavaScript numbers would round it.
+        "instance_id": str(item.instance_id),
+        "id": meta.get("id", item.item_id),
+        "name": meta.get("name"),
+        "rank": meta.get("rank"),
+    }
+
+
+def _character_for_export(item: InventoryItem) -> dict[str, Any]:
+    return {
+        **_reward_record(item),
+        "level": item.level,
+        "ascension": item.ascension,
+        "awakening": item.awakening,
+        "arc_instance_id": str(item.arc_instance_id) if item.arc_instance_id else None,
+        "acquired_at": item.acquired_at,
+    }
+
+
+def _arc_for_export(item: InventoryItem, owners: dict[int, str]) -> dict[str, Any]:
+    return {
+        **_reward_record(item),
+        "level": item.level,
+        "ascension": item.ascension,
+        "refinement": item.refinement,
+        "equipped_by": owners.get(item.owner_instance_id),
+        "acquired_at": item.acquired_at,
+    }
+
+
+def _equipment_for_export(item: InventoryItem, owners: dict[int, str]) -> dict[str, Any]:
+    meta = INVENTORY_BY_CASEFOLD.get(item.item_id.casefold(), {})
+    slots = {"equipment_core": "cartridge", "equipment": "module"}
+    return {
+        "instance_id": str(item.instance_id),
+        "id": item.item_id,
+        "name": meta.get("name"),
+        "rank": RANK_BY_QUALITY.get(meta.get("quality")),
+        "slot": slots.get(meta.get("category")),
+        "level": item.level,
+        "equipped_by": owners.get(item.owner_instance_id),
+        "main_stats": [_stat_for_export(stat_id) for stat_id in item.main_stats],
+        "sub_stats": [
+            {**_stat_for_export(stat.stat_id), "value": stat.value} for stat in item.sub_stats
+        ],
+        "acquired_at": item.acquired_at,
+    }
+
+
+def _stat_for_export(stat_id: str) -> dict[str, Any]:
+    meta = STATS.get(stat_id, {})
+    return {"id": stat_id, "name": meta.get("name"), "percent": meta.get("percent")}
+
+
+def _item_for_export(item: InventoryItem) -> dict[str, Any]:
+    meta = INVENTORY_BY_CASEFOLD.get(item.item_id.casefold(), {})
+    return {
+        "instance_id": str(item.instance_id),
+        "id": item.item_id,
+        "name": meta.get("name"),
+        "category": meta.get("category"),
+        "quality": meta.get("quality"),
+        "quantity": item.quantity,
+        "acquired_at": item.acquired_at,
+    }
 
 
 def _record_for_export(row: dict[str, Any]) -> dict[str, Any]:

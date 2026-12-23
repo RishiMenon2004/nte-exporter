@@ -15,6 +15,7 @@ from nte_history_exporter.decoder.unreal_bunch import (
     ChannelAssembler,
     parse_bunches,
 )
+from nte_history_exporter.export.json_export import build_inventory_export_json
 
 TICKS = DOTNET_EPOCH_TICKS + 1_790_000_000 * DOTNET_TICKS_PER_SECOND
 CONNECTION = ("198.51.100.1", 40000, 50000)
@@ -248,6 +249,8 @@ class InventoryDecodingTests(unittest.TestCase):
         payloads += packets(inventory_messages()[0], 1020 + len(payloads) + 1)
         snapshot = collect(payloads)
         self.assertEqual(snapshot.lost_bunches, 1)
+        export = build_inventory_export_json(snapshot)
+        self.assertEqual(export["scan"]["warnings"][0]["code"], "INVENTORY_DATA_LOST")
 
     def test_item_changes_alone_are_not_an_inventory(self):
         self.assertIsNone(collect(packets(batch(item("Fons", 900, 5)), 7)))
@@ -292,3 +295,34 @@ class BunchTests(unittest.TestCase):
         )
         self.assertEqual(received, len(sequences))
         self.assertEqual(assembler.lost, {(PLAYER_CHANNEL, 0): 1})
+
+
+class InventoryExportTests(unittest.TestCase):
+    def test_export_links_equipment_and_uses_display_names(self):
+        export = build_inventory_export_json(
+            collect(login_packets()), user_uid="123", server_id="23003"
+        )
+
+        self.assertEqual(export["format"], "nte-inventory-export")
+        self.assertEqual(export["account_region"], "EU")
+        self.assertEqual(
+            export["scan"],
+            {"characters": 1, "arcs": 1, "equipment": 1, "items": 15, "warnings": []},
+        )
+        self.assertEqual(export["characters"][0]["name"], "Zankou")
+        self.assertEqual(export["characters"][0]["arc_instance_id"], str(ARC_ID))
+        self.assertEqual(export["arcs"][0]["equipped_by"], "1036")
+        module = export["equipment"][0]
+        self.assertEqual((module["slot"], module["rank"]), ("cartridge", "S"))
+        self.assertEqual(module["equipped_by"], "1036")
+        self.assertEqual(
+            module["sub_stats"][0],
+            {"id": "CritBase", "name": "CRIT Rate", "percent": True, "value": 0.051},
+        )
+
+    def test_unmapped_items_and_stats_still_export(self):
+        export = build_inventory_export_json(collect(login_packets()))
+        unknown = next(record for record in export["items"] if record["id"] == "Unknown3")
+        self.assertIsNone(unknown["name"])
+        self.assertEqual(unknown["quantity"], 1)
+        self.assertEqual(export["equipment"][0]["sub_stats"][1]["value"], 12.0)

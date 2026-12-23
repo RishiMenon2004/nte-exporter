@@ -273,6 +273,99 @@ Achievement fields:
 - Asset definitions absent from the network response are not exported because
   absence cannot distinguish unstarted, locked, or unavailable content.
 
+## Inventory export
+
+When the inventory is captured, it is written as
+`<user_uid>_Inventory_<date_time>.json`.
+It has the same account and exporter fields as the other exports. This example
+shows one record per section:
+
+```json
+{
+  "format": "nte-inventory-export",
+  "format_version": 1,
+  "scan": {
+    "characters": 20,
+    "arcs": 286,
+    "equipment": 717,
+    "items": 291,
+    "warnings": []
+  },
+  "characters": [
+    {
+      "instance_id": "1000000000000000001",
+      "id": "1036",
+      "name": "Zankou",
+      "rank": "S",
+      "level": 80,
+      "ascension": 6,
+      "awakening": 1,
+      "arc_instance_id": "1000000000000000002",
+      "acquired_at": "2026-08-19 04:00:00"
+    }
+  ],
+  "arcs": [
+    {
+      "instance_id": "1000000000000000002",
+      "id": "fork_Time",
+      "name": "Marching Beyond Time",
+      "rank": "S",
+      "level": 80,
+      "ascension": 6,
+      "refinement": 1,
+      "equipped_by": "1036",
+      "acquired_at": "2026-05-20 06:00:00"
+    }
+  ],
+  "equipment": [
+    {
+      "instance_id": "1000000000000000003",
+      "id": "cell4_style6_1_Orange",
+      "name": "Type IV Module",
+      "rank": "S",
+      "slot": "module",
+      "level": 20,
+      "equipped_by": "1036",
+      "main_stats": [
+        {"id": "AtkAdd", "name": "ATK", "percent": false},
+        {"id": "HPMaxAdd", "name": "HP", "percent": false}
+      ],
+      "sub_stats": [
+        {"id": "CritBase", "name": "CRIT Rate", "percent": true, "value": 0.024}
+      ],
+      "acquired_at": "2026-05-12 12:00:00"
+    }
+  ],
+  "items": [
+    {
+      "instance_id": "1000000000000000004",
+      "id": "Annulith",
+      "name": "Annulith",
+      "category": "capital",
+      "quality": "orange",
+      "quantity": 2710,
+      "acquired_at": "2026-05-08 00:00:00"
+    }
+  ]
+}
+```
+
+- `instance_id` identifies one owned copy. It is a 64-bit number written as a
+  string, because JavaScript would round it.
+- `equipped_by` is the wearer's character `id`, or `null`.
+- `slot` is `module` or `cartridge`.
+- `value` is a fraction when `percent` is true: `0.024` is 2.4%. Main stats have
+  no value because the game doesn't send one.
+- `category` and `quality` are the game's own item type and color.
+- `acquired_at` is UTC. Pull history timestamps are shown as the game displays
+  them, which has been observed to be 8 hours ahead.
+- `name`, `rank`, `slot`, `category`, `quality` and `percent` come from the
+  mapping files and are `null` for anything newer than them.
+- An `INVENTORY_INCOMPLETE` warning means the capture stopped while the inventory
+  was still loading, so items are missing.
+- An `INVENTORY_DATA_LOST` warning means part of the login was missed, so items
+  may be absent.
+
 ## CSV diagnostics
 
 CSV exports are mainly for debugging the decoder. Tools should prefer JSON
