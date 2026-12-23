@@ -184,7 +184,8 @@ view there.
 
 Every string the window shows is in `TEXT`: labels, hints, button captions,
 status-bar messages, dialog prompts, and the "How to capture" steps shown in
-the Activity panel while idle (`TEXT["instructions"]`, one entry per step).
+the Activity panel while idle (`TEXT["instructions"]`, one entry per step;
+a step that names a scan only shows while its checkbox is ticked).
 Some strings take placeholders, such as `{ip}`, `{backend}`, `{count}` and
 `{version}`. Keep those when you reword them.
 
@@ -262,7 +263,7 @@ panels and the status bar.
 - Change `grid-template-rows` on `.page` to change how space is split between the
   Captured table and the Activity log.
 - Add a setting by adding its input to `index.html`, sending its value from the
-  `submit` handler in `app.js`, listing it in the `state` operation (so it locks
+  `submit` handler in `app.js`, listing it in `updateControls()` (so it locks
   during capture), and reading it in `Bridge.start_capture`.
 
 ### Reacting to a new kind of event
@@ -291,6 +292,7 @@ for page in range(1, 6):
     bridge.events.put(("page", "Standard Board", page, False))
 bridge.events.put(("missing", "Arc Miracle Box", [3]))
 bridge.events.put(("achievements", 212, 38, 41, 6))
+bridge.events.put(("inventory", 20, 286, 717, 291))
 webview.start(**app._start_options())
 ```
 

@@ -171,6 +171,15 @@ class GuiReporterTests(unittest.TestCase):
                     self.assertEqual([w["code"] for w in warnings], ["INVENTORY_INCOMPLETE"])
                     self.assertIn(("inventory", 1, 1, 1, 15, False), seen)
 
+    def test_inventory_row_shows_loading_then_missing(self):
+        bridge = Bridge()
+        bridge.events.put(("inventory_loading",))
+        bridge.events.put(("finished", {"exports": []}))
+        rows = [op["status"] for op in bridge.poll() if op["op"] == "row"]
+        self.assertEqual(
+            rows, [theme.TEXT["inventory_waiting"], theme.TEXT["inventory_missing"]]
+        )
+
     def test_pull_scan_ignores_the_inventory(self):
         result, events = self.run_login_capture("pulls")
 
@@ -479,6 +488,49 @@ class BridgeTests(unittest.TestCase):
             self.bridge.start_capture({})
             self.assertIsNone(self.bridge.import_drop("chiz_pink"))
             self.bridge._worker.join(5)
+
+    def test_scan_choice_reaches_the_runner(self):
+        for settings, scans, writes in (
+            ({}, ("pulls", "achievements"), False),
+            ({"scans": ["inventory", "pulls", "nonsense"]}, ("pulls", "inventory"), False),
+            ({"scans": ["inventory", "achievements"]}, ("achievements", "inventory"), True),
+        ):
+            with (
+                self.subTest(settings=settings),
+                patch(
+                    "nte_history_exporter.gui.app.run_live_capture",
+                    return_value={"exports": [], "achievement_path": None},
+                ) as run,
+            ):
+                self.bridge.start_capture(settings)
+                self.bridge._worker.join(5)
+                self.assertEqual(run.call_args.kwargs["scans"], scans)
+                self.assertEqual(run.call_args.kwargs["write_files"], writes)
+
+    def test_capture_needs_a_scan(self):
+        self.bridge.start_capture({"scans": []})
+        self.assertIsNone(self.bridge._worker)
+        self.assertEqual(self.bridge.poll(), [])
+
+    def test_saved_inventory_needs_no_export_choice(self):
+        ops = self.ops(
+            ("inventory", 20, 286, 717, 291),
+            (
+                "finished",
+                {
+                    "exports": [],
+                    "inventory_path": Path("inventory.json"),
+                    "inventory_payload": "{}",
+                    "written": True,
+                },
+            ),
+        )
+        rows = {op["label"]: op["status"] for op in ops if op["op"] == "row"}
+        self.assertEqual(
+            rows, {"Inventory": "1314 entries"}
+        )
+        self.assertFalse([op for op in ops if op["op"] == "dialog"])
+        self.assertIn({"op": "status", "text": theme.TEXT["status_done"].format(count=1)}, ops)
 
     def test_exports_folder_match_ignores_case_and_trailing_slash(self):
         from nte_history_exporter.gui import app

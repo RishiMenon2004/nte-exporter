@@ -101,6 +101,25 @@ function buildBackends(backends) {
   selectBackend(backend);
 }
 
+function buildScans(scans) {
+  for (const { key, checked } of scans) {
+    const label = el("label", "check");
+    const input = el("input");
+    input.type = "checkbox";
+    input.value = key;
+    input.checked = checked;
+    input.addEventListener("change", () => {
+      updateControls();
+      if (!logHasEntries) renderInstructions();
+    });
+    label.append(input, el("span", "", TEXT[`scan_${key}`]));
+    $("scans").append(label);
+  }
+}
+
+const scanInputs = () => [...$("scans").querySelectorAll("input")];
+const selectedScans = () => scanInputs().filter((input) => input.checked).map((input) => input.value);
+
 function buildTrackers(trackers) {
   const group = $("trackers");
   group.style.display = "contents";
@@ -374,11 +393,23 @@ function selectBackend(name) {
   }
 }
 
+// Settings lock while capturing, and a capture needs something to look for.
+function updateControls() {
+  const locked = captureState !== "idle";
+  const scans = selectedScans();
+  for (const id of ["interface-ip", "user-uid", "debug"]) $(id).disabled = locked;
+  for (const option of [...$("backends").children, ...scanInputs()]) option.disabled = locked;
+  $("copy-clipboard").disabled = locked || !scans.includes("pulls"); // Only pulls are copied.
+  $("capture").disabled = captureState === "stopping" || (!locked && !scans.length);
+}
+
 function renderInstructions() {
   const steps = el("div", "steps");
   steps.append(el("h3", "", TEXT.how_to));
   const list = el("ol");
-  TEXT.instructions.forEach((step, index) => {
+  const scans = selectedScans();
+  const instructions = TEXT.instructions.filter(([scan]) => !scan || scans.includes(scan));
+  instructions.forEach(([, step], index) => {
     const item = el("li");
     item.append(el("span", "step-number", String(index + 1)), el("span", "", step));
     list.append(item);
@@ -455,11 +486,8 @@ const ops = {
     const button = $("capture");
     button.classList.toggle("pill-primary", state === "idle");
     button.classList.toggle("pill-danger", state === "running");
-    button.disabled = state === "stopping";
     button.textContent = { idle: TEXT.start, running: TEXT.stop, stopping: TEXT.stopping }[state];
-    const locked = state !== "idle";
-    for (const id of ["interface-ip", "user-uid", "copy-clipboard", "debug"]) $(id).disabled = locked;
-    for (const option of $("backends").children) option.disabled = locked;
+    updateControls();
   },
 
   update({ text, busy }) {
@@ -645,6 +673,7 @@ function bindEvents() {
       api.stop_capture();
     } else if (captureState === "idle") {
       api.start_capture({
+        scans: selectedScans(),
         backend,
         interface_ip: $("interface-ip").value,
         user_uid: $("user-uid").value,
@@ -692,6 +721,7 @@ window.addEventListener("pywebviewready", async () => {
   fillStaticText();
   $("version").textContent = `v${boot.version}`;
   buildBackends(boot.backends);
+  buildScans(boot.scans);
   buildTrackers(boot.trackers);
   buildBannerTabs();
   renderInstructions();

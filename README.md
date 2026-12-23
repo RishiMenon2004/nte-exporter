@@ -4,8 +4,8 @@
 
 # NTE History Exporter
 
-Export your **Neverness to Everness** pull history and achievements, and import
-them into a tracker.
+Export your **Neverness to Everness** pull history, achievements and inventory,
+and import your pulls into a tracker.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6)
 ![Status](https://img.shields.io/badge/status-prototype-orange)
@@ -29,7 +29,8 @@ import. It never logs in to your account or changes anything in the game.
 | Arc Miracle Box | Gashapon |
 | Mystery Box | Gashapon |
 
-Achievements are exported too, both completed and in progress.
+Achievements are exported too, both completed and in progress. Your
+[inventory](#choosing-what-to-capture) can be too.
 
 ## Getting started
 
@@ -69,6 +70,21 @@ history board in game and scroll down again; scrolling back up won't resend it.
 It's worth scrolling one page further than you need. If you only want pages 1 to
 5, scroll to page 6 as well.
 
+## Choosing what to capture
+
+Under **Capture**, tick any combination of these. Each is saved to its own files,
+and anything you leave unticked is ignored.
+
+- **Pulls**: the history boards you scroll through.
+- **Achievements**: loaded when you log in.
+- **Inventory**: your characters, arcs, equipment with its stats, and every other
+  item, loaded when you log in. This is off by default.
+
+If you only want achievements or your inventory, start the capture from the game's
+main menu, press Start in game, wait until the exporter says they were captured,
+then click **Stop & export**. The inventory can take up to a minute to arrive. They're only saved to your exports folder, not sent
+to a tracker.
+
 ## Importing into a tracker
 
 After a capture, clicking **Chiz.Pink** sends the exports straight to Chiz.Pink and opens
@@ -89,7 +105,8 @@ exporter and restarts it.
 
 ## Privacy
 
-The exports contain your pull history, your achievements and your NTE user UID.
+The exports contain your pull history, your achievements and your inventory
+(whichever you captured), and your NTE user UID.
 They don't contain passwords, tokens, account or device IDs, IP addresses, or raw
 network data. They can still identify your game account, so only share them with
 trackers you trust.
@@ -108,7 +125,7 @@ and can replay saved captures. See [Command-line usage](docs/cli.md).
 
 | Guide | What it covers |
 | ----- | -------------- |
-| [Export format](docs/export-format.md) | The JSON files, pull IDs and achievement exports, for trackers importing them |
+| [Export format](docs/export-format.md) | The JSON files, pull IDs, achievement and inventory exports, for trackers importing them |
 | [Direct import](docs/direct-import.md) | Letting the exporter send captures straight to your tracker |
 | [Desktop GUI](docs/gui.md) | Running from source, how the app fits together, and customizing it |
 | [Packaging](docs/packaging.md) | Building the executables |

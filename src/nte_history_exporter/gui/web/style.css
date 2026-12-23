@@ -454,6 +454,59 @@ input[type="text"]::placeholder {
   opacity: 0.55;
 }
 
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 0 4px;
+}
+.checks .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--pill-dark);
+  cursor: inherit;
+  transition: background-color 150ms ease-out;
+}
+.check input::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform 220ms var(--ease-spring);
+}
+.check input:checked {
+  background: var(--pink);
+}
+.check input:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+.check input:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+}
+.check:has(input:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+
 .switch {
   display: flex;
   align-items: center;

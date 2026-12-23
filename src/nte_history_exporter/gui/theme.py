@@ -27,6 +27,10 @@ TEXT = {
     "update_blocked": "Finish the capture before updating.",
     # Sidebar
     "settings": "Settings",
+    "scan": "Capture",
+    "scan_pulls": "Pulls",
+    "scan_achievements": "Achievements",
+    "scan_inventory": "Inventory",
     "backend": "Capture backend",
     "backend_hint": "auto prefers Npcap and falls back to raw sockets",
     "interface_ip": "Interface IP",
@@ -43,11 +47,12 @@ TEXT = {
     "stopping": "Saving exports…",
     "open_exports": "Open exports folder",
     "how_to": "How to capture",
-    # Shown in the activity log while idle, one numbered step each.
+    # Shown in the activity log while idle, one numbered step each. A step with
+    # a scan name only appears while that checkbox is ticked.
     "instructions": (
-        "Click Start capture before pressing Start in-game to auto-detect UID, server, and achievements.",
-        "Open any history board at page 1 and scroll through every page (repeat for other boards).",
-        "Click Stop & export to save your pulls and import them to a tracker.",
+        ("", "Click Start capture before pressing Start in-game. UID, server, achievements and inventory are only sent at login."),
+        ("pulls", "Open any history board at page 1 and scroll through every page (repeat for other boards)."),
+        ("", "When everything you ticked has appeared here, click Stop & export."),
     ),
     # Main area
     "captured": "Captured",
@@ -70,6 +75,7 @@ TEXT = {
     "tab_empty": "No pulls captured for this banner yet.",
     "activity": "Activity",
     "ready": "Ready. Use the game, then click Stop & export when finished.",
+    "inventory_loading": "Login detected. Keep capturing until your inventory arrives, which can take up to a minute.",
     "gap_hint": "Close and reopen this history board, then scroll down until the gap is recovered.",
     "copied": "Export copied to clipboard - paste it straight into your tracker.",
     "copy_failed": "Could not reach the clipboard. The export is still in the exports folder.",
@@ -77,6 +83,9 @@ TEXT = {
     "drop_failed": "Could not send to {site} ({reason}). Opening the site and exports folder instead.",
     "copy_skipped": "Multiple banners captured; clipboard copy skipped so one export does not overwrite another.",
     "achievements_row": "Achievements",
+    "inventory_row": "Inventory",
+    "inventory_waiting": "Loading, keep capturing",
+    "inventory_missing": "Not captured",
     # Status bar
     "status_idle": "Ready to capture",
     "status_listening": "Listening on {ip} via {backend}. Click Stop & export when finished.",
@@ -102,7 +111,7 @@ TEXT = {
     "close_discard": "Close without saving",
     "close_cancel": "Keep capturing",
     "export_choice_title": "Export captured data",
-    "export_choice_message": "How would you like to export your captured data? Importing directly to Chiz.Pink skips writing pull history files to disk; achievements are still saved.",
+    "export_choice_message": "How would you like to export your captured data? Importing directly to Chiz.Pink skips writing pull history files to disk; achievements and inventory are still saved.",
     "export_save_json": "Save JSON",
     "export_import_site": "Import to {site}",
     "capture_failed_title": "Capture failed",

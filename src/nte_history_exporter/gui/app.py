@@ -17,7 +17,7 @@ from nte_history_exporter.decoder.server_region import SERVER_REGIONS
 from nte_history_exporter.gui import self_update, theme, trackers
 from nte_history_exporter.gui.reporter import GuiReporter, PromptReply
 from nte_history_exporter.live_capture.libpcap import LibpcapUnavailable
-from nte_history_exporter.live_capture.runner import run_live_capture
+from nte_history_exporter.live_capture.runner import DEFAULT_SCANS, SCANS, run_live_capture
 from nte_history_exporter.update_check import ReleaseAsset, UpdateInfo, check_for_update
 
 EXPORT_DIR = Path("exports")
@@ -86,7 +86,7 @@ class Bridge:
         self._closing_confirmed = False
         self._payloads: list[str] = []  # Exports from the latest capture.
         self._pending_exports: list[dict] = []
-        self._pending_account: list[tuple[Path, str]] = []  # Achievements.
+        self._pending_account: list[tuple[Path, str]] = []  # Achievements and inventory.
         self._account_written = False
         self._files_written = False
         self._rows: dict[str, dict] = {}
@@ -110,6 +110,7 @@ class Bridge:
             "text": TEXT,
             "version": EXPORTER_VERSION,
             "platform": os.environ.get("NTE_GUI_PLATFORM") or sys.platform,
+            "scans": [{"key": name, "checked": name in DEFAULT_SCANS} for name in SCANS],
             "backends": BACKENDS,
             "trackers": [
                 {"key": key, "label": site["label"], "disabled": site.get("disabled")}
@@ -135,6 +136,10 @@ class Bridge:
             return ops
 
     def start_capture(self, settings: dict) -> None:
+        chosen = settings.get("scans", DEFAULT_SCANS)
+        scans = tuple(name for name in SCANS if name in chosen)
+        if not scans:
+            return  # The page keeps the button disabled until something is ticked.
         with self._lock:
             if self._capture_running() or self._updating:
                 return
@@ -148,6 +153,7 @@ class Bridge:
             self._emit("reset")
             backend = settings.get("backend")
             options = {
+                "scans": scans,
                 "interface_ip": (settings.get("interface_ip") or "").strip() or None,
                 "capture_backend": backend if backend in BACKENDS else "auto",
                 "write_debug_csv": bool(settings.get("debug")),
@@ -322,7 +328,9 @@ class Bridge:
                 **options,
                 reporter=GuiReporter(self.events),
                 stop_requested=self._stop_event.is_set,
-                write_files=False,
+                # Pulls wait for a choice between files and a tracker. Trackers
+                # don't take the rest, so without pulls there is nothing to ask.
+                write_files="pulls" not in options["scans"],
             )
         except (LibpcapUnavailable, PermissionError) as exc:
             self.events.put(("failed", str(exc), TEXT["capture_permission_hint"]))
@@ -419,6 +427,20 @@ class Bridge:
             "success",
         )
 
+    def _on_inventory_loading(self) -> None:
+        self._append(("+ ", "success"), (TEXT["inventory_loading"], "info"))
+        self._set_row(TEXT["inventory_row"], TEXT["inventory_waiting"], "")
+
+    def _on_inventory(
+        self, characters: int, arcs: int, equipment: int, items: int, complete: bool = True
+    ) -> None:
+        if complete:
+            self._append(("+ ", "success"), ("Inventory captured", "info"))
+        else:
+            self._append(("! Inventory only partly captured", "warning"))
+        self._append((f"    {characters} characters, {arcs} arcs, {equipment} equipment, {items} other items", "muted"))
+        self._set_row(TEXT["inventory_row"], f"{characters + arcs + equipment + items} entries", "success" if complete else "warning")
+
     def _on_results(self) -> None:
         self._append(("", "info"))
         self._append(("Results", "heading"))
@@ -454,6 +476,8 @@ class Bridge:
 
     def _on_finished(self, result: dict) -> None:
         self._emit("state", state="idle")
+        if self._rows.get(TEXT["inventory_row"], {}).get("status") == TEXT["inventory_waiting"]:
+            self._set_row(TEXT["inventory_row"], TEXT["inventory_missing"], "warning")
         exports = result["exports"]
         self._payloads = [export["payload"] for export in exports]
         self._pending_exports = [
@@ -461,7 +485,7 @@ class Bridge:
         ]
         account = [
             (result.get(f"{name}_path"), result.get(f"{name}_payload"))
-            for name in ("achievement",)
+            for name in ("achievement", "inventory")
         ]
         account = [(path, payload) for path, payload in account if path is not None]
         self._pending_account = [
