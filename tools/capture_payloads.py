@@ -109,8 +109,10 @@ def main(argv: list[str] | None = None) -> int:
 
     out = Path(args.out)
     uids = [session.user_uid] if session.user_uid else []
-    write_payload_capture(out, udp_packets, local_ip, known_uids=uids)
-    print(f"Saved {len(udp_packets)} sanitized UDP packets to {out}")
+    saved = write_payload_capture(out, udp_packets, local_ip, known_uids=uids)
+    print(f"Saved {saved} sanitized game packets to {out}")
+    if omitted := len(udp_packets) - saved:
+        print(f"Left out {omitted} packets from other programs.")
 
     console.print_results_header()
     kinds = session.kinds_seen()

@@ -12,9 +12,11 @@ from nte_history_exporter.live_capture.payload_export import (
     ANONYMOUS_UID,
     new_payloads_path,
     sanitize_payload_packets,
+    select_game_packets,
     write_payload_capture,
 )
 from nte_history_exporter.live_capture.session import LiveHistorySession, UdpPacket
+from tests.test_inventory import inventory_messages, packets as engine_packets
 
 
 class PayloadExportTests(unittest.TestCase):
@@ -83,6 +85,36 @@ class PayloadExportTests(unittest.TestCase):
         p2_payload = bytes.fromhex(sanitized[1]["payload_hex"])
         self.assertNotIn(real_uid_bytes, p2_payload)
         self.assertIn(struct.pack("<Q", ANONYMOUS_UID), p2_payload)
+
+    def test_only_the_games_connections_are_recorded(self):
+        local, server, other = "192.0.2.9", "198.51.100.9", "198.51.100.53"
+        # Recognized by framing alone, as when an update breaks the decoders.
+        engine = [
+            UdpPacket(0.0, server, local, 30000, 50000, payload)
+            for payload in engine_packets(inventory_messages()[0], 1, opens=True, part_bits=200)
+        ]
+        self.assertGreaterEqual(len(engine), 3)
+        dns = bytes.fromhex("123481800001000100000000") + b"\x07example\x03com\x00" * 3
+        lookups = [
+            UdpPacket(0.0, local, other, 50001, 53, dns),
+            UdpPacket(0.0, other, local, 53, 50001, dns),
+        ]
+        request = next(
+            packet for packet in fixture_packets("replay") if history_request_kind(packet.payload)
+        )
+
+        self.assertEqual(select_game_packets([*lookups, *engine], local), engine)
+        # One stray match isn't enough, but a history request is.
+        self.assertEqual(select_game_packets([*lookups, engine[0]], local), [])
+        self.assertEqual(select_game_packets([*lookups, request], request.src_ip), [request])
+
+    def test_write_reports_what_was_left_out(self):
+        other = UdpPacket(0.0, "192.0.2.9", "198.51.100.53", 50001, 53, b"not the game")
+        with TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "capture.json"
+            self.assertEqual(write_payload_capture(path, [other], "192.0.2.9"), 0)
+            data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual((data["packets"], data["omitted_packets"]), ([], 1))
 
     def test_write_payload_capture_and_replay(self):
         with TemporaryDirectory() as tmpdir:
