@@ -29,6 +29,5 @@ SITES = {
     "ntewiz": {
         "label": "NTEWiz",
         "url": "https://www.ntewiz.xyz/",
-        "disabled": "NTEWiz is temporarily disabled until it's back up.",
     },
 }

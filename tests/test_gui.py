@@ -458,23 +458,24 @@ class BridgeTests(unittest.TestCase):
         self.assertIsNone(self.bridge.import_drop("chiz_pink"))
 
     def test_disabled_tracker_shows_message_instead_of_opening(self):
-        boot_trackers = {site["key"]: site for site in self.bridge.bootstrap()["trackers"]}
-        self.assertEqual(boot_trackers["ntewiz"]["disabled"], trackers.SITES["ntewiz"]["disabled"])
-        self.assertIsNone(boot_trackers["chiz_pink"]["disabled"])
-
+        notice = "NTEWiz is down for now."
         with (
+            patch.dict(trackers.SITES, ntewiz={**trackers.SITES["ntewiz"], "disabled": notice}),
             patch("nte_history_exporter.gui.app.webbrowser.open") as browser,
             patch.object(self.bridge, "open_exports") as folder,
         ):
+            boot_trackers = {site["key"]: site for site in self.bridge.bootstrap()["trackers"]}
             self.bridge.open_tracker("ntewiz")
 
+        self.assertEqual(boot_trackers["ntewiz"]["disabled"], notice)
+        self.assertIsNone(boot_trackers["chiz_pink"]["disabled"])
         browser.assert_not_called()
         folder.assert_not_called()
         dialogs = [op for op in self.bridge.poll() if op["op"] == "dialog"]
         self.assertEqual(len(dialogs), 1)
         self.assertEqual(dialogs[0]["kind"], "alert")
         self.assertEqual(dialogs[0]["title"], "NTEWiz")
-        self.assertEqual(dialogs[0]["message"], trackers.SITES["ntewiz"]["disabled"])
+        self.assertEqual(dialogs[0]["message"], notice)
 
     def test_import_drop_is_only_for_sites_that_support_it(self):
         exports = [{"payload": '{"banner": {"id": "a"}}'}]
@@ -788,7 +789,7 @@ class BridgeTests(unittest.TestCase):
             json_path = Path(tmp) / "limited.json"
             doc = {"banner": {"id": "Lottery_LimitedCharacter", "name": "Limited Character Board"}, "records": []}
             payload = json.dumps(doc)
-            self.ops(
+            ops = self.ops(
                 (
                     "finished",
                     {
@@ -800,11 +801,15 @@ class BridgeTests(unittest.TestCase):
                 )
             )
             self.assertFalse(json_path.exists())
+            (dialog,) = [op for op in ops if op["op"] == "dialog"]
+            (button,) = [b for b in dialog["buttons"] if b["value"] == "tracker:ntewiz"]
+            self.assertFalse(button.get("disabled"))
             with (
-                patch("nte_history_exporter.gui.app.webbrowser.open"),
+                patch("nte_history_exporter.gui.app.webbrowser.open") as browser,
                 patch("nte_history_exporter.gui.app.exports_folder_is_open", return_value=True),
             ):
-                self.bridge.open_tracker("chiz_pink", None)
+                self.bridge.open_tracker("ntewiz", None)
+            browser.assert_called_once_with(trackers.SITES["ntewiz"]["url"])
             self.assertTrue(json_path.exists())
 
 

@@ -36,7 +36,7 @@ and changes nothing in the game.
 3. For pulls, open each history board and scroll down from page 1, going one page
    further than you need. If a page is missed, close and reopen that board and scroll
    down again.
-4. Click **Stop & export**, then choose **Save JSON** or **Import to Chiz.Pink**.
+4. Click **Stop & export**, then choose **Save JSON** or a tracker.
 
 ## What it captures
 
@@ -51,8 +51,10 @@ inventory items with quantities, then opens your browser. Mystery Box pulls,
 achievements and your full inventory are saved to files. To keep files of your other
 pulls too, choose **Save JSON** first, then click **Chiz.Pink** at the top of the window.
 
-**Other trackers:** Choose **Save JSON**, then import the files from the `exports`
-folder. The **NTEWiz** button is off while that site is down.
+**Import to NTEWiz** saves your files, then opens the site next to your `exports` folder
+so you can drag them in.
+
+**Other trackers:** Choose **Save JSON**, then import the files from the `exports` folder.
 
 ## Privacy
 
