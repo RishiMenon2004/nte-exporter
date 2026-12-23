@@ -82,6 +82,19 @@ def _is_engine_packet(payload: bytes) -> bool:
         return False
 
 
+def _replace_at_any_bit(payload: bytes, target: bytes, replacement: bytes) -> bytes:
+    """Replace equal-length bytes even where the game packed them off a byte boundary."""
+    size = len(payload)
+    for shift in range(8):
+        value = int.from_bytes(payload, "little")
+        shifted = (value >> shift).to_bytes(size, "little")
+        if target in shifted:
+            replaced = int.from_bytes(shifted.replace(target, replacement), "little") << shift
+            kept = value & ((1 << shift) - 1)
+            payload = ((replaced | kept) & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+    return payload
+
+
 def sanitize_payload_packets(
     packets: list[UdpPacket],
     local_ip: str,
@@ -92,7 +105,8 @@ def sanitize_payload_packets(
     - Local host IP is mapped to RFC 5737 documentation IP 192.0.2.1.
     - Remote game server IPs are mapped to 198.51.100.x sequentially.
     - Client and server ports are mapped consistently per stream (50000+ / 40000+).
-    - User UIDs (both 64-bit LE integer and ASCII string) are scrubbed to 100000000000.
+    - User UIDs (both 64-bit LE integer and ASCII string) are scrubbed to 100000000000,
+      at any bit offset. One split between packets or inside compressed data is not found.
     - Timestamps are normalized relative to the start of the session.
     """
     remote_ip_map: dict[str, str] = {}
@@ -126,14 +140,14 @@ def sanitize_payload_packets(
                 uids_to_scrub.add(int(candidate))
 
     dummy_uid_u64 = struct.pack("<Q", ANONYMOUS_UID)
-    dummy_uid_str = str(ANONYMOUS_UID).encode("ascii")
-
     scrub_targets: list[tuple[bytes, bytes]] = []
     for uid in uids_to_scrub:
         if uid == ANONYMOUS_UID:
             continue
         scrub_targets.append((struct.pack("<Q", uid), dummy_uid_u64))
-        scrub_targets.append((str(uid).encode("ascii"), dummy_uid_str))
+        uid_str = str(uid).encode("ascii")
+        # Any valid UID gives ANONYMOUS_UID; a mistyped override keeps its length.
+        scrub_targets.append((uid_str, b"1".ljust(len(uid_str), b"0")))
 
     first_time: float | None = None
     sanitized: list[dict[str, Any]] = []
@@ -155,8 +169,7 @@ def sanitize_payload_packets(
 
         payload = packet.payload
         for target_bytes, replacement in scrub_targets:
-            if target_bytes in payload:
-                payload = payload.replace(target_bytes, replacement)
+            payload = _replace_at_any_bit(payload, target_bytes, replacement)
 
         sanitized.append(
             {

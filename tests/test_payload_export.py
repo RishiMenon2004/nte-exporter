@@ -86,6 +86,24 @@ class PayloadExportTests(unittest.TestCase):
         self.assertNotIn(real_uid_bytes, p2_payload)
         self.assertIn(struct.pack("<Q", ANONYMOUS_UID), p2_payload)
 
+    def test_uids_are_scrubbed_at_every_bit_offset(self):
+        uid, dummy = 123456789012, ANONYMOUS_UID
+        encodings = {
+            "binary": (struct.pack("<Q", uid), struct.pack("<Q", dummy)),
+            "text": (str(uid).encode("ascii"), str(dummy).encode("ascii")),
+        }
+        for name, (real, scrubbed) in encodings.items():
+            for shift in range(8):
+                with self.subTest(encoding=name, shift=shift):
+                    def packed(value):
+                        body = b"\xa5" * 5 + value + b"\x5a" * 5
+                        bits = int.from_bytes(body, "little") << shift
+                        return (bits | ((1 << shift) - 1)).to_bytes(len(body) + 1, "little")
+
+                    packet = UdpPacket(0.0, "198.51.100.9", "192.0.2.9", 1, 2, packed(real))
+                    result = sanitize_payload_packets([packet], "192.0.2.9", [str(uid)])
+                    self.assertEqual(result[0]["payload_hex"], packed(scrubbed).hex())
+
     def test_only_the_games_connections_are_recorded(self):
         local, server, other = "192.0.2.9", "198.51.100.9", "198.51.100.53"
         # Recognized by framing alone, as when an update breaks the decoders.
