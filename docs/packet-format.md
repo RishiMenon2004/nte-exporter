@@ -1,7 +1,7 @@
 # Packet Format Notes
 
 This prototype supports separate Monopoly, Arc/Gashapon, Mystery Box history,
-and achievement decoders.
+achievement, and inventory decoders.
 
 ## Achievements
 
@@ -16,6 +16,62 @@ numeric value of zero.
 Only records present in the network response are exported. Display metadata is
 looked up case-insensitively in `mappings/achievements.json`, because captured
 and asset-table ID casing can differ. Missing metadata never prevents export.
+
+## Inventory
+
+The inventory arrives over the UDP game connection during login. It is standard
+Unreal Engine channel data and, unlike history pages, is split over several
+packets at arbitrary bit positions, so `decoder/unreal_bunch.py` reassembles it
+first. All fields are read lowest bit first.
+
+Packet header, in bits: 6 unknown, 4 for the history word count minus one, 14
+acknowledged sequence, 14 packet sequence, the 32-bit history words, then a flag
+for timing info (10 bits, plus a flag for 8 more). Bunches follow until the end of
+the packet, which is marked by two nested terminator bits.
+
+Bunch header: control flag (then open and close flags, and a 4-bit close reason),
+replication paused, reliable, packed channel number, two GUID flags, partial, a
+10-bit channel sequence if reliable, three partial flags (initial, custom exports
+final, final), the channel name if reliable or opening, and a 13-bit length.
+
+Items come in batches of up to 15 (5 for characters) on the player's channel:
+
+- a 16-bit item count, then for each item a leading bit and its fields;
+- the item ID as an engine name: a length-prefixed string and a 32-bit number. A
+  trailing number is split off and stored plus one, so `Food_10` is `Food`, `11`;
+- instance ID (u64), quantity (u32), an always-zero u64, and the acquired time as
+  .NET ticks in UTC.
+
+Since game version 1.6 (December 2026), full batches are compressed; single-item
+updates are not. The packed data follows the function number at any bit offset,
+after bytes that differ between logins:
+
+| Bytes | Field |
+| ----- | ----- |
+| 0-1 | Size of everything from two bytes before this field onwards |
+| 2-3 | Flags, `03 01` in every packed batch seen |
+| 4-7 | Unpacked size in bits |
+| 8-11 | Unidentified, probably a checksum |
+| 12- | A raw LZ4 block holding the batch, starting at its item count |
+
+A message can hold more than one, at any position. The decoder looks for the flags,
+then requires the sizes to fit and the block to unpack to exactly the stated size.
+
+The rest depends on the item. Bit offsets from the end of the acquired time:
+
+| Item | Fields |
+| ---- | ------ |
+| Character | level 80, ascension 112, arc instance ID 144, awakening 208 |
+| Arc | level 96, ascension 128, refinement 160, wearer's instance ID 193 |
+| Equipment | level 112, wearer's instance ID 144, main stats 274 (258 before 1.6) |
+
+Equipment main stats are a 16-bit count followed by a leading bit and engine name
+each. Sub stats follow in the same form with a 32-bit float after each name.
+
+The function number before the count changes between game versions, so batches are
+recognized by their items and accepted only if the count agrees. Later changes to
+an item resend it in the same form with its new total. The player's channel is
+reopened on every login, which starts a new inventory.
 
 ## Decoder strategy
 
