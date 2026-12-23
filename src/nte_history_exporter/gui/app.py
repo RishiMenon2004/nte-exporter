@@ -23,6 +23,8 @@ from nte_history_exporter.update_check import ReleaseAsset, UpdateInfo, check_fo
 EXPORT_DIR = Path("exports")
 WEB_DIR = Path(__file__).resolve().parent / "web"
 BACKENDS = ("auto", "libpcap", "raw")
+# Parts of an inventory export that direct import leaves out; the file has them.
+DROP_OMITS = ("characters", "arcs", "equipment")
 SMOKE_TIMEOUT_SECONDS = 60
 # webbrowser.open returns before the browser has come forward, so the exports
 # folder waits this long; opened any sooner it would end up behind the browser.
@@ -37,13 +39,20 @@ LIST_OPEN_FOLDERS_SCRIPT = (
 TEXT = theme.TEXT
 
 
-def drop_plaintext(payloads: list[str], skip_banners: tuple[str, ...] = ()) -> str | None:
-    """Group a capture's exports into the document a direct import drop carries.
+def drop_plaintext(drop: dict, payloads: list[str], inventory: str | None = None) -> str | None:
+    """Group a capture into the document a direct import drop carries.
 
-    Returns None if the site takes none of them.
+    ``drop`` is the site's setting from ``trackers.SITES``. Returns None if the
+    site takes nothing from this capture.
     """
     exports = [json.loads(payload) for payload in payloads]
+    skip_banners = drop.get("skip_banners", ())
     exports = [export for export in exports if export["banner"]["id"] not in skip_banners]
+    if inventory is not None and drop.get("inventory"):
+        document = json.loads(inventory)
+        for section in DROP_OMITS:
+            document.pop(section, None)
+        exports.append(document)
     if not exports:
         return None
     return json.dumps({"version": 1, "exports": exports}, ensure_ascii=False, separators=(",", ":"))
@@ -85,6 +94,7 @@ class Bridge:
         self._close_when_done = False
         self._closing_confirmed = False
         self._payloads: list[str] = []  # Exports from the latest capture.
+        self._inventory_payload: str | None = None
         self._pending_exports: list[dict] = []
         self._pending_account: list[tuple[Path, str]] = []  # Achievements and inventory.
         self._account_written = False
@@ -146,6 +156,7 @@ class Bridge:
             self._rows.clear()
             self._pages.clear()
             self._payloads = []
+            self._inventory_payload = None
             self._pending_exports = []
             self._pending_account = []
             self._account_written = False
@@ -211,10 +222,10 @@ class Bridge:
             return None
         drop = site.get("drop")
         with self._lock:
-            payloads = list(self._payloads)
-        if not drop or not payloads:
+            payloads, inventory = list(self._payloads), self._inventory_payload
+        if not drop:
             return None
-        plaintext = drop_plaintext(payloads, drop.get("skip_banners", ()))
+        plaintext = drop_plaintext(drop, payloads, inventory)
         if plaintext is None:
             return None
         return {"upload_url": drop["upload_url"], "plaintext": plaintext}
@@ -250,7 +261,7 @@ class Bridge:
             with self._lock:
                 self._append((TEXT["drop_sent"].format(site=site["label"]), "success"))
                 self._emit("status", text=TEXT["drop_sent"].format(site=site["label"]))
-                # A drop only carries pulls, so this is the last chance to keep these.
+                # A drop leaves out achievements and most of the inventory.
                 self._write_account_files()
             return
         with self._lock:
@@ -328,9 +339,9 @@ class Bridge:
                 **options,
                 reporter=GuiReporter(self.events),
                 stop_requested=self._stop_event.is_set,
-                # Pulls wait for a choice between files and a tracker. Trackers
-                # don't take the rest, so without pulls there is nothing to ask.
-                write_files="pulls" not in options["scans"],
+                # Pulls and inventory wait for a choice between files and a
+                # tracker. No tracker takes achievements, so they have no choice.
+                write_files=not {"pulls", "inventory"} & set(options["scans"]),
             )
         except (LibpcapUnavailable, PermissionError) as exc:
             self.events.put(("failed", str(exc), TEXT["capture_permission_hint"]))
@@ -480,6 +491,7 @@ class Bridge:
             self._set_row(TEXT["inventory_row"], TEXT["inventory_missing"], "warning")
         exports = result["exports"]
         self._payloads = [export["payload"] for export in exports]
+        self._inventory_payload = result.get("inventory_payload")
         self._pending_exports = [
             export for export in exports if export.get("json_path") is not None and isinstance(export.get("payload"), str)
         ]
@@ -525,7 +537,7 @@ class Bridge:
             if disabled_msg:
                 btn["disabled"] = True
                 btn["title"] = disabled_msg
-            elif "drop" in site and drop_plaintext(self._payloads, site["drop"].get("skip_banners", ())) is not None:
+            elif "drop" in site and drop_plaintext(site["drop"], self._payloads, self._inventory_payload) is not None:
                 btn["primary"] = True
             buttons.append(btn)
         if not any(b.get("primary") for b in buttons):

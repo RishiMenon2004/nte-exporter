@@ -82,8 +82,7 @@ and anything you leave unticked is ignored.
 
 If you only want achievements or your inventory, start the capture from the game's
 main menu, press Start in game, wait until the exporter says they were captured,
-then click **Stop & export**. The inventory can take up to a minute to arrive. They're only saved to your exports folder, not sent
-to a tracker.
+then click **Stop & export**. The inventory can take up to a minute to arrive.
 
 ## Importing into a tracker
 
@@ -91,11 +90,15 @@ After a capture, clicking **Chiz.Pink** sends the exports straight to Chiz.Pink 
 its import page, so there are no files to drag. Mystery Box exports aren't sent,
 because Chiz.Pink doesn't track them.
 
+If you captured your inventory, your items and their quantities are sent too, but
+not your characters, arcs or equipment. Achievements are never sent. The full
+inventory and achievements are saved to your exports folder as well.
+
 But clicking **NTEWiz** opens the site with the exports folder alongside it, ready to drag the
 files in. Chiz.Pink does the same if there's no capture yet or sending fails.
 
 Any other tracker that takes this format can import the files from the exports
-folder. Each banner and your achievements are saved as separate files.
+folder. Each banner, your achievements and your inventory are saved as separate files.
 
 ## Updates
 

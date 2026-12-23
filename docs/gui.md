@@ -211,7 +211,9 @@ it.
 An entry with a `drop` setting can take the latest capture directly instead. The
 page encrypts the exports and uploads them, then the site opens on a one-time link,
 with no folder needed. Mystery Box exports aren't sent, because the site doesn't
-track them. With no capture yet, or if the upload fails, the button falls back to
+track them. A site with `"inventory": True` also gets the inventory's items, so a
+capture of only the inventory offers it too. Achievements are never sent; those and
+the full inventory are written to the exports folder. With no capture yet, or if the upload fails, the button falls back to
 the site and folder as above. Chiz.Pink is the only site that does this so far;
 [direct-import.md](direct-import.md) explains how another site can support it. Set
 `NTE_CHIZ_PINK_URL=http://localhost:3000` to point it at a local dev server.

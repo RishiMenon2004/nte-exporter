@@ -1,6 +1,7 @@
 # Supporting direct import
 
-This guide is for tracker sites that want to accept pulls straight from the NTE
+This guide is for tracker sites that want to accept pulls, and optionally the
+inventory, straight from the NTE
 History Exporter GUI. Normally the user downloads export files and drags them into
 your import page. With direct import, the user clicks **Import in &lt;your site&gt;**
 and the GUI sends the capture and opens your site on it, with no files involved.
@@ -42,17 +43,31 @@ with the exports folder, as it does for sites without direct import.
 
 ### What gets encrypted
 
-All exports from the latest capture, one per banner, in one JSON document:
+The exports from the latest capture, one per banner, in one JSON document:
 
 ```json
 { "version": 1, "exports": [{ "format": "nte-history-export", "...": "..." }] }
 ```
 
-Each item in `exports` is exactly what the exporter writes to an export file. See
+Each pull export is exactly what the exporter writes to an export file. See
 [export-format.md](export-format.md). The JSON is compact, with no indentation.
 
+A site can opt in to the inventory with `"inventory": True`. It is then one more
+entry, with `"format": "nte-inventory-export"`:
+
+```json
+{ "format": "nte-inventory-export", "scan": { "...": "..." }, "items": ["..."] }
+```
+
+It is the [inventory file](export-format.md) without `characters`, `arcs` and
+`equipment`. `scan` is unchanged, so it still counts those and carries any
+`warnings`. Check them before treating an absent item as zero.
+
+Tell the entries apart by `format`, and don't rely on their order. A capture of only
+the inventory sends a drop with no pull exports. Achievements are never sent.
+
 A site can ask for some banners to be left out. For example, Chiz.Pink doesn't
-receive Mystery Box exports. If every export is left out, no drop is sent.
+receive Mystery Box exports. If that leaves nothing to send, no drop is sent.
 
 ### Encryption
 
@@ -243,6 +258,7 @@ A site with direct import has a `drop` setting:
         "upload_url": "https://example.com/api/import-drop",
         "open_url": "https://example.com/import/external",
         "skip_banners": (),  # Banner IDs your site doesn't take.
+        "inventory": False,  # True to also receive the inventory's items.
     },
 },
 ```

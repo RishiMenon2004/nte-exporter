@@ -22,6 +22,7 @@ SITES = {
             "upload_url": f"{CHIZ_PINK_URL}/api/import-drop",
             "open_url": f"{CHIZ_PINK_URL}/pulls/import-external",
             "skip_banners": (MYSTERY_BOX_BANNER_ID,),  # The site doesn't track these.
+            "inventory": True,
         },
     },
     "ntewiz": {
