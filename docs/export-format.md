@@ -56,7 +56,7 @@ Every file has these:
   "capture_source": "npcap",
   "exporter": {
     "name": "nte-history-exporter",
-    "version": "0.6.2"
+    "version": "0.6.3"
   },
   "banner": {
     "id": "Lottery_LimitedCharacter",
