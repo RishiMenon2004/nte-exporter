@@ -6,11 +6,22 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="titlebar">
+    <header class="titlebar pywebview-drag-region" id="titlebar">
       <h1 data-text="title"></h1>
       <span class="version" id="version"></span>
       <span class="titlebar-spacer"></span>
       <button class="update" id="update" type="button" hidden></button>
+      <div class="window-controls">
+        <button class="win-btn" id="win-min" type="button" aria-label="Minimize" title="Minimize">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" /></svg>
+        </button>
+        <button class="win-btn" id="win-max" type="button" aria-label="Maximize" title="Maximize">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" /></svg>
+        </button>
+        <button class="win-btn win-close" id="win-close" type="button" aria-label="Close" title="Close">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg>
+        </button>
+      </div>
     </header>
 
     <main class="page">
@@ -65,13 +76,23 @@
           <span id="trackers"></span>
         </div>
         <div class="well captured-well">
-          <div class="captured-head" aria-hidden="true">
-            <span data-text="col_banner"></span>
-            <span data-text="col_pages"></span>
-            <span data-text="col_status"></span>
+          <div class="banner-tabs" id="banner-tabs" role="tablist"></div>
+          <div class="captured-view" id="summary-view">
+            <div class="captured-head" aria-hidden="true">
+              <span data-text="col_banner"></span>
+              <span data-text="col_pages"></span>
+              <span data-text="col_status"></span>
+            </div>
+            <div class="captured-rows" id="rows"></div>
+            <p class="empty" id="rows-empty" data-text="captured_empty"></p>
           </div>
-          <div class="captured-rows" id="rows"></div>
-          <p class="empty" id="rows-empty" data-text="captured_empty"></p>
+          <div class="captured-view pulls-view" id="pulls-view" hidden>
+            <div class="pulls-header" id="pulls-header" hidden></div>
+            <div class="pulls-scroll" id="pulls-scroll">
+              <div class="pulls-list" id="pulls-list"></div>
+            </div>
+            <p class="empty" id="pulls-empty" data-text="tab_empty" hidden></p>
+          </div>
         </div>
       </section>
 

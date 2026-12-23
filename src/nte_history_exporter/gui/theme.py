@@ -45,21 +45,29 @@ TEXT = {
     "how_to": "How to capture",
     # Shown in the activity log while idle, one numbered step each.
     "instructions": (
-        "Click Start capture before pressing Start on the game's main menu. This lets the "
-        "exporter capture achievements and detect your UID and server automatically.",
-        "Open a supported history screen (Standard or Limited Character Board, Arc Miracle "
-        "Box or Mystery Box), start at page 1 and scroll through every page, then one more "
-        "so the final pull group can be confirmed.",
-        "Repeat for any other boards you want; one session can capture several.",
-        "Click Stop & export. Files are written to the exports folder.",
+        "Click Start capture before pressing Start in-game to auto-detect UID, server, and achievements.",
+        "Open any history board at page 1 and scroll through every page (repeat for other boards).",
+        "Click Stop & export to save your pulls and import them to a tracker.",
     ),
     # Main area
     "captured": "Captured",
+    "tab_summary": "Summary",
+    "tab_limited": "Limited",
+    "tab_arc": "Arc",
+    "tab_standard": "Standard",
+    "tab_mystery_box": "Mystery Box",
     "col_banner": "Banner",
     "col_pages": "Pages",
     "col_status": "Status",
+    "col_pull_num": "#",
+    "col_pull_roll": "Roll",
+    "col_pull_reward": "Reward",
+    "col_pull_pity": "Pity",
+    "result_points_gift": "Points Gift",
+    "result_chase_reward": "Slumberland",
     "open_in": "Import in",
     "captured_empty": "Nothing captured yet.",
+    "tab_empty": "No pulls captured for this banner yet.",
     "activity": "Activity",
     "ready": "Ready. Use the game, then click Stop & export when finished.",
     "gap_hint": "Close and reopen this history board, then scroll down until the gap is recovered.",
@@ -72,7 +80,8 @@ TEXT = {
     # Status bar
     "status_idle": "Ready to capture",
     "status_listening": "Listening on {ip} via {backend}. Click Stop & export when finished.",
-    "status_saving": "Stopping capture and saving exports…",
+    "status_saving": "Finishing capture…",
+    "status_captured": "Capture complete ({count} export(s) ready). Choose how to export.",
     "status_done": "Done. {count} file(s) saved to the exports folder.",
     "status_failed": "Capture failed. See the activity log for details.",
     # Dialogs
@@ -92,6 +101,10 @@ TEXT = {
     "close_save": "Save & close",
     "close_discard": "Close without saving",
     "close_cancel": "Keep capturing",
+    "export_choice_title": "Export captured data",
+    "export_choice_message": "How would you like to export your captured data? Importing directly to Chiz.Pink skips writing JSON files to disk.",
+    "export_save_json": "Save JSON",
+    "export_import_site": "Import to {site}",
     "capture_failed_title": "Capture failed",
     "webview_missing": (
         "The window could not be opened.\n\n{error}\n\n"

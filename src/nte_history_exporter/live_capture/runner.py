@@ -85,6 +85,7 @@ def run_live_capture(
     user_uid: str | None = None,
     reporter=console,
     stop_requested: Callable[[], bool] | None = None,
+    write_files: bool = True,
 ) -> dict:
     """Capture live traffic until stopped, then write the exports.
 
@@ -196,6 +197,7 @@ def run_live_capture(
 
     exports = []
     achievement_path = None
+    achievement_payload = None
     diagnostics_path = None
     payloads_path = None
     if write_debug_csv:
@@ -218,10 +220,9 @@ def run_live_capture(
             user_uid=resolved_user_uid,
             server_id=session.server_id,
         )
-        achievement_path.write_text(
-            json.dumps(achievement_export, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        achievement_payload = json.dumps(achievement_export, ensure_ascii=False, indent=2) + "\n"
+        if write_files:
+            achievement_path.write_text(achievement_payload, encoding="utf-8")
     resolved_server_id = session.server_id
     if session.kinds_seen() and not resolved_server_id:
         resolved_server_id = reporter.prompt_server_id()
@@ -242,7 +243,8 @@ def run_live_capture(
             pools=pools,
         )
         payload = json.dumps(export, ensure_ascii=False, indent=2)
-        json_path.write_text(payload, encoding="utf-8")
+        if write_files:
+            json_path.write_text(payload, encoding="utf-8")
         exports.append(
             {
                 "kind": kind,
@@ -252,6 +254,7 @@ def run_live_capture(
                 "json_path": json_path,
                 "export": export,
                 "payload": payload,
+                "written": write_files,
             }
         )
 
@@ -269,8 +272,9 @@ def run_live_capture(
         if achievement_path is not None:
             reporter.print_success("Achievement export complete.")
             reporter.print_note("No pull history was captured (this is fine if you only wanted achievements).")
-            reporter.print_blank()
-            reporter.print_note(f"Export written: {achievement_path}")
+            if write_files:
+                reporter.print_blank()
+                reporter.print_note(f"Export written: {achievement_path}")
         else:
             reporter.print_problem("No history pages were captured.")
             reporter.print_note("Reopen a supported history screen and scroll from page 1.")
@@ -284,6 +288,8 @@ def run_live_capture(
             "diagnostics_path": diagnostics_path,
             "payloads_path": payloads_path,
             "achievement_path": achievement_path,
+            "achievement_payload": achievement_payload,
+            "written": write_files,
         }
 
     for item in exports:
@@ -301,8 +307,9 @@ def run_live_capture(
     for item in exports:
         if item["csv_path"] is not None:
             reporter.print_note(f"CSV written: {item['csv_path']}")
-        reporter.print_note(f"Export written: {item['json_path']}")
-    if achievement_path is not None:
+        if write_files:
+            reporter.print_note(f"Export written: {item['json_path']}")
+    if achievement_path is not None and write_files:
         reporter.print_blank()
         reporter.print_note(f"Export written: {achievement_path}")
     if diagnostics_path is not None:
@@ -323,6 +330,8 @@ def run_live_capture(
         "diagnostics_path": diagnostics_path,
         "payloads_path": payloads_path,
         "achievement_path": achievement_path,
+        "achievement_payload": achievement_payload,
+        "written": write_files,
     }
 
 

@@ -329,6 +329,109 @@ class BridgeTests(unittest.TestCase):
         self.assertIn({"op": "status", "text": theme.TEXT["status_failed"]}, ops)
         self.assertEqual(ops[-1]["message"], "Npcap not found.")
 
+    def test_finished_capture_emits_pulls_for_captured_banners(self):
+        doc = {
+            "banner": {"id": "Lottery_LimitedCharacter", "name": "Limited Character Board", "system": "Monopoly"},
+            "records": [{"uid": "u1", "reward_name": "Ellie", "reward_rank": "S", "result_type": "dice", "roll_result": 6}],
+        }
+        ops = self.ops(
+            (
+                "finished",
+                {
+                    "exports": [{"export": doc, "payload": json.dumps(doc)}],
+                    "achievement_path": None,
+                },
+            )
+        )
+        pulls_ops = [op for op in ops if op["op"] == "pulls"]
+        self.assertEqual(len(pulls_ops), 1)
+        self.assertEqual(pulls_ops[0]["banners"][0]["id"], "Lottery_LimitedCharacter")
+        self.assertEqual(pulls_ops[0]["banners"][0]["records"][0]["reward_name"], "Ellie")
+
+    def test_load_preview_exports_picks_newest_file_per_banner(self):
+        from nte_history_exporter.gui.app import _load_preview_exports
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            older = root / "old_Limited.json"
+            newer = root / "new_Limited.json"
+            arc = root / "Arc.json"
+            older.write_text(
+                json.dumps({"format": "nte-history-export", "banner": {"id": "Lottery_LimitedCharacter"}, "records": [{"uid": "old"}]}),
+                encoding="utf-8",
+            )
+            newer.write_text(
+                json.dumps({"format": "nte-history-export", "banner": {"id": "Lottery_LimitedCharacter"}, "records": [{"uid": "new"}]}),
+                encoding="utf-8",
+            )
+            arc.write_text(
+                json.dumps({"format": "nte-history-export", "banner": {"id": "Arc_MiracleBox"}, "records": [{"uid": "a1"}]}),
+                encoding="utf-8",
+            )
+            os.utime(older, (1000, 1000))
+            os.utime(newer, (2000, 2000))
+
+            loaded = {item["export"]["banner"]["id"]: item["export"]["records"] for item in _load_preview_exports(root)}
+            self.assertEqual(loaded["Lottery_LimitedCharacter"], [{"uid": "new"}])
+            self.assertEqual(loaded["Arc_MiracleBox"], [{"uid": "a1"}])
+
+    def test_deferred_export_prompts_and_skips_disk_for_chiz_pink_drop(self):
+        with TemporaryDirectory() as tmp:
+            json_path = Path(tmp) / "limited.json"
+            doc = {
+                "banner": {"id": "Lottery_LimitedCharacter", "name": "Limited Character Board", "system": "Monopoly"},
+                "records": [{"uid": "u1"}],
+            }
+            payload = json.dumps(doc)
+            ops = self.ops(
+                (
+                    "finished",
+                    {
+                        "exports": [{"export": doc, "payload": payload, "json_path": json_path, "written": False}],
+                        "achievement_path": None,
+                        "achievement_payload": None,
+                        "written": False,
+                    },
+                )
+            )
+            dialogs = [op for op in ops if op["op"] == "dialog" and op["kind"] == "export_choice"]
+            self.assertEqual(len(dialogs), 1)
+            self.assertFalse(json_path.exists())
+
+            with patch("nte_history_exporter.gui.app.webbrowser.open") as browser:
+                self.bridge.open_tracker("chiz_pink", "drop-id.secret")
+            browser.assert_called_once()
+            self.assertFalse(json_path.exists())
+
+            saved = self.bridge.save_exports()
+            self.assertEqual(saved, 1)
+            self.assertTrue(json_path.exists())
+            self.assertEqual(json_path.read_text(encoding="utf-8"), payload)
+
+    def test_non_drop_tracker_writes_pending_exports_before_opening(self):
+        with TemporaryDirectory() as tmp:
+            json_path = Path(tmp) / "limited.json"
+            doc = {"banner": {"id": "Lottery_LimitedCharacter", "name": "Limited Character Board"}, "records": []}
+            payload = json.dumps(doc)
+            self.ops(
+                (
+                    "finished",
+                    {
+                        "exports": [{"export": doc, "payload": payload, "json_path": json_path, "written": False}],
+                        "achievement_path": None,
+                        "achievement_payload": None,
+                        "written": False,
+                    },
+                )
+            )
+            self.assertFalse(json_path.exists())
+            with (
+                patch("nte_history_exporter.gui.app.webbrowser.open"),
+                patch("nte_history_exporter.gui.app.exports_folder_is_open", return_value=True),
+            ):
+                self.bridge.open_tracker("chiz_pink", None)
+            self.assertTrue(json_path.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

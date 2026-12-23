@@ -12,6 +12,7 @@
   "1036": {"name": "Zankou", "rank": "S"},
   "1039": {"name": "Fadia", "rank": "S"},
   "1042": {"name": "Blackbird", "rank": "S"},
+  "1044": {"name": "Ellie", "rank": "S"},
   "1046": {"name": "Zero", "rank": "S"},
   "1051": {"name": "Zero", "rank": "S"},
   "1052": {"name": "Hotori", "rank": "S"},
@@ -26,6 +27,7 @@
   "1074": {"name": "Exe", "rank": "S"},
   "1075": {"name": "Iroi", "rank": "S"},
   "1076": {"name": "Shinku", "rank": "S"},
+  "1078": {"name": "Nitsa", "rank": "S"},
   "1090": {"name": "Elyms", "rank": "S"},
   "1091": {"name": "Lacrimosa", "rank": "S"}
 }

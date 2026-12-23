@@ -85,6 +85,9 @@ class Bridge:
         self._close_when_done = False
         self._closing_confirmed = False
         self._payloads: list[str] = []  # Exports from the latest capture.
+        self._pending_exports: list[dict] = []
+        self._pending_achievement: tuple[Path, str] | None = None
+        self._files_written = False
         self._rows: dict[str, dict] = {}
         self._pages: dict[str, set[int]] = {}
         self._prompts: dict[int, PromptReply] = {}
@@ -92,6 +95,8 @@ class Bridge:
         self._update: UpdateInfo | None = None
         self._updating = False
         self._update_percent = -1
+        self._maximized = False
+        self._restore_bounds: tuple[int, int, int, int] | None = None
         self._ready = threading.Event()
 
     def _attach(self, window) -> None:
@@ -103,6 +108,7 @@ class Bridge:
         return {
             "text": TEXT,
             "version": EXPORTER_VERSION,
+            "platform": os.environ.get("NTE_GUI_PLATFORM") or sys.platform,
             "backends": BACKENDS,
             "trackers": [
                 {"key": key, "label": site["label"], "disabled": site.get("disabled")}
@@ -134,6 +140,9 @@ class Bridge:
             self._rows.clear()
             self._pages.clear()
             self._payloads = []
+            self._pending_exports = []
+            self._pending_achievement = None
+            self._files_written = False
             self._emit("reset")
             backend = settings.get("backend")
             options = {
@@ -232,7 +241,13 @@ class Bridge:
             webbrowser.open(f"{site['drop']['open_url']}#{fragment}")
             with self._lock:
                 self._append((TEXT["drop_sent"].format(site=site["label"]), "success"))
+                self._emit("status", text=TEXT["drop_sent"].format(site=site["label"]))
             return
+        with self._lock:
+            if not self._files_written and (self._pending_exports or self._pending_achievement):
+                saved = self._write_pending_exports()
+                if saved:
+                    self._emit("status", text=TEXT["status_done"].format(count=saved))
         folder_needed = not exports_folder_is_open()
         webbrowser.open(site["url"])
         if folder_needed:
@@ -242,6 +257,13 @@ class Bridge:
             except OSError:
                 pass  # The site is open, which is the main thing.
 
+    def save_exports(self) -> int:
+        """Write pending capture exports to disk when the user chooses Save JSON."""
+        with self._lock:
+            saved = self._write_pending_exports()
+            self._emit("status", text=TEXT["status_done"].format(count=saved))
+            return saved
+
     def resolve_close(self, choice: str) -> None:
         """Answer to the dialog raised by ``_on_window_closing``."""
         if choice == "save":
@@ -249,6 +271,39 @@ class Bridge:
                 self._close_when_done = True
                 self._request_stop()
         elif choice == "discard":
+            self._close_window()
+
+    def minimize_window(self) -> None:
+        if self._window is not None:
+            self._window.minimize()
+
+    def toggle_maximize(self) -> bool:
+        if self._window is None:
+            return False
+        if self._maximized:
+            if sys.platform == "darwin" and self._restore_bounds is not None:
+                x, y, width, height = self._restore_bounds
+                self._window.resize(width, height)
+                self._window.move(x, y)
+            else:
+                self._window.restore()
+            self._maximized = False
+        else:
+            if sys.platform == "darwin":
+                self._restore_bounds = (
+                    self._window.x,
+                    self._window.y,
+                    self._window.width,
+                    self._window.height,
+                )
+            self._window.maximize()
+            self._maximized = True
+        return self._maximized
+
+    def close_window(self) -> None:
+        if self._window is None:
+            return
+        if self._on_window_closing():
             self._close_window()
 
     # ------------------------------------------------------------ capture flow
@@ -263,6 +318,7 @@ class Bridge:
                 **options,
                 reporter=GuiReporter(self.events),
                 stop_requested=self._stop_event.is_set,
+                write_files=False,
             )
         except (LibpcapUnavailable, PermissionError) as exc:
             self.events.put(("failed", str(exc), TEXT["capture_permission_hint"]))
@@ -396,15 +452,58 @@ class Bridge:
         self._emit("state", state="idle")
         exports = result["exports"]
         self._payloads = [export["payload"] for export in exports]
+        self._pending_exports = [
+            export for export in exports if export.get("json_path") is not None and isinstance(export.get("payload"), str)
+        ]
+        ach_path = result.get("achievement_path")
+        ach_payload = result.get("achievement_payload")
+        self._pending_achievement = (ach_path, ach_payload) if ach_path is not None and isinstance(ach_payload, str) else None
+        self._files_written = bool(result.get("written", False))
+        pull_banners = _extract_pull_banners(exports)
+        if pull_banners:
+            self._emit("pulls", banners=pull_banners)
         if self._copy_after_capture and len(exports) == 1:
             # Written by the page; report_copy() logs how that went.
             self._emit("copy", text=exports[0]["payload"])
         elif self._copy_after_capture and len(exports) > 1:
             self._append((TEXT["copy_skipped"], "muted"))
-        saved = len(exports) + (result["achievement_path"] is not None)
-        self._emit("status", text=TEXT["status_done"].format(count=saved))
+        total = len(exports) + (ach_path is not None)
         if self._close_when_done:
+            saved = self._write_pending_exports() if not self._files_written else total
+            self._emit("status", text=TEXT["status_done"].format(count=saved))
             self._close_window()
+            return
+        if total == 0:
+            self._emit("status", text=TEXT["status_done"].format(count=0))
+            return
+        if self._files_written or (not self._pending_exports and self._pending_achievement is None):
+            self._emit("status", text=TEXT["status_done"].format(count=total))
+            return
+        self._emit("status", text=TEXT["status_captured"].format(count=total))
+        buttons: list[dict] = [
+            {"label": TEXT["export_save_json"], "value": "save", "cancel": True},
+        ]
+        for key, site in trackers.SITES.items():
+            disabled_msg = site.get("disabled")
+            btn: dict = {
+                "label": TEXT["export_import_site"].format(site=site["label"]),
+                "value": f"tracker:{key}",
+            }
+            if disabled_msg:
+                btn["disabled"] = True
+                btn["title"] = disabled_msg
+            elif "drop" in site and drop_plaintext(self._payloads, site["drop"].get("skip_banners", ())) is not None:
+                btn["primary"] = True
+            buttons.append(btn)
+        if not any(b.get("primary") for b in buttons):
+            buttons[0]["primary"] = True
+        self._emit(
+            "dialog",
+            kind="export_choice",
+            title=TEXT["export_choice_title"],
+            message=TEXT["export_choice_message"],
+            buttons=buttons,
+        )
 
     def _on_failed(self, message: str, detail: str) -> None:
         self._emit("state", state="idle")
@@ -443,6 +542,26 @@ class Bridge:
 
     # ----------------------------------------------------------------- helpers
 
+    def _write_pending_exports(self) -> int:
+        if self._files_written:
+            return len(self._pending_exports) + (self._pending_achievement is not None)
+        count = 0
+        for item in self._pending_exports:
+            path = Path(item["json_path"])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(item["payload"], encoding="utf-8")
+            self._append((f"Export written: {path}", "muted"))
+            count += 1
+        if self._pending_achievement is not None:
+            ach_path, ach_payload = self._pending_achievement
+            ach_path = Path(ach_path)
+            ach_path.parent.mkdir(parents=True, exist_ok=True)
+            ach_path.write_text(ach_payload, encoding="utf-8")
+            self._append((f"Export written: {ach_path}", "muted"))
+            count += 1
+        self._files_written = True
+        return count
+
     def _update_label(self) -> str:
         key = "update_install" if self_update.find_asset(self._update) else "update_available"
         return TEXT[key].format(version=self._update.latest_version)
@@ -466,6 +585,57 @@ class Bridge:
         update = check_for_update(EXPORTER_VERSION)
         if update:
             self.events.put(("update", update))
+
+
+def _extract_pull_banners(exports: list[dict]) -> list[dict]:
+    """Build lightweight banner/record payloads for the GUI pull list."""
+    banners: list[dict] = []
+    for item in exports:
+        doc = item.get("export")
+        if not isinstance(doc, dict):
+            payload = item.get("payload")
+            if not isinstance(payload, str):
+                continue
+            try:
+                doc = json.loads(payload)
+            except json.JSONDecodeError:
+                continue
+        banner = doc.get("banner") if isinstance(doc, dict) else None
+        records = doc.get("records") if isinstance(doc, dict) else None
+        if not isinstance(banner, dict) or not banner.get("id") or not isinstance(records, list):
+            continue
+        banners.append(
+            {
+                "id": banner["id"],
+                "name": banner.get("name") or banner["id"],
+                "system": banner.get("system") or "",
+                "records": records,
+            }
+        )
+    return banners
+
+
+def _load_preview_exports(directory: Path) -> list[dict]:
+    """Load the newest export JSON per banner from ``directory`` for UI preview."""
+    if not directory.is_dir():
+        return []
+    latest_by_banner: dict[str, tuple[float, dict]] = {}
+    for path in directory.glob("*.json"):
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(doc, dict) or doc.get("format") != "nte-history-export":
+            continue
+        banner = doc.get("banner")
+        if not isinstance(banner, dict) or not banner.get("id") or not isinstance(doc.get("records"), list):
+            continue
+        mtime = path.stat().st_mtime
+        banner_id = banner["id"]
+        prev = latest_by_banner.get(banner_id)
+        if prev is None or mtime > prev[0]:
+            latest_by_banner[banner_id] = (mtime, doc)
+    return [{"export": doc, "payload": json.dumps(doc, ensure_ascii=False)} for _, doc in latest_by_banner.values()]
 
 
 def open_explorer_folders() -> list[str]:
@@ -519,6 +689,8 @@ def _create_window(webview, bridge: Bridge, hidden: bool = False):
         background_color=theme.WINDOW["background"],
         text_select=True,
         hidden=hidden,
+        frameless=True,
+        easy_drag=False,
     )
     bridge._attach(window)
     window.events.closing += bridge._on_window_closing
@@ -554,7 +726,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         import webview
 
-        _create_window(webview, Bridge())
+        bridge = Bridge()
+        if "--preview-exports" in args:
+            preview = _load_preview_exports(EXPORT_DIR)
+            if preview:
+                for item in preview:
+                    doc = item["export"]
+                    banner_name = doc["banner"]["name"]
+                    pages = doc.get("scan", {}).get("pages_seen") or []
+                    if pages:
+                        bridge._pages[banner_name] = set(pages)
+                    bridge._set_row(banner_name, f"{len(doc['records'])} pulls loaded", "success")
+                bridge._payloads = [item["payload"] for item in preview]
+                bridge._emit("pulls", banners=_extract_pull_banners(preview))
+        _create_window(webview, bridge)
         webview.start(**_start_options())
     except Exception as exc:
         _show_startup_error(exc)
