@@ -1,95 +1,91 @@
-# Packaging
+# Building and releasing
 
-## Windows local build
+PyInstaller turns the project into standalone programs. It can only build for the system
+it runs on, so releases are built on GitHub Actions, one job per system.
 
-Build the Windows console executable with:
+## Build locally
+
+On Windows, this creates the virtual environment, installs what's needed, and builds and
+tests both programs:
 
 ```powershell
 .\tools\build-windows.cmd
 ```
 
-The output is:
+On any system, from an activated [development environment](development.md#set-up):
 
-```text
-dist\nte-history-exporter.exe
+```bash
+pip install -e ".[build,gui]"
+python -m PyInstaller --clean --noconfirm "packaging/NTE History Exporter.spec"
+python -m PyInstaller --clean --noconfirm "packaging/NTE History Exporter GUI.spec"
 ```
 
-Run live capture from an elevated PowerShell prompt:
+The results are in `dist/`:
 
-```powershell
-.\dist\nte-history-exporter.exe --live
-```
+| System | Command line | App |
+| ------ | ------------ | --- |
+| Windows | `nte-history-exporter.exe` | `nte-history-exporter-gui.exe` |
+| Linux | `nte-history-exporter` | `nte-history-exporter-gui` |
+| macOS | `nte-history-exporter` | `NTE History Exporter.app` |
 
-### Desktop GUI
+On Linux, the app also needs `gir1.2-girepository-3.0` (its Ubuntu name) at build time.
+Without it, PyInstaller only prints `Namespace GIRepository not available` warnings, but the
+finished app hangs when its window closes.
 
-The GUI has its own windowed spec, `packaging/NTE History Exporter GUI.spec`.
-`tools\build-windows.cmd` builds it after the CLI. Building it needs the `gui`
-extra (`pip install -e ".[build,gui]"`). To build only the GUI:
+### Test a build
 
-```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --clean --noconfirm "packaging\NTE History Exporter GUI.spec"
-```
+Run the command-line build with `--help`. The app has no console, so it has
+`--smoke-test`: it loads the page in a hidden window, then exits with 0 if the page reached
+Python, or 1 if that failed or took over 60 seconds. On Windows run it with `start /wait`,
+and on Linux without a display use `xvfb-run`.
 
-| Platform | Output |
-| -------- | ------ |
-| Windows | `dist\nte-history-exporter-gui.exe` (one file, no console) |
-| Linux | `dist/nte-history-exporter-gui` (one file) |
-| macOS | `dist/NTE History Exporter.app` (one-folder build in a bundle; its version comes from `pyproject.toml`) |
+### What's in a build
 
-A windowed build has no console to print `--help` to, so it accepts
-`--smoke-test` instead. That loads the whole page in a hidden window and exits
-0 once its script has reached the Python bridge, or 1 if that fails or takes
-over 60 seconds. Run it with `start /wait` on Windows (see
-`build-windows.cmd`) or under `xvfb-run` on a headless Linux machine.
+- **Included:** Python, the mapping files, the page in `gui/web/`, and pywebview's
+  libraries.
+- **Not included:** Npcap or libpcap, and the web engine. The user's system provides those;
+  see [Installation](install.md).
+- **Icons:** `packaging/icon.png` for the app and `packaging/icon_cli.png` for the command
+  line. Keep them square, ideally 1024x1024. Linux programs can't have one.
 
-On Linux, besides the packages in [gui.md](gui.md#from-source), the build needs
-the `GIRepository` 3.0 typelib (`gir1.2-girepository-3.0` on Ubuntu).
-PyInstaller's GTK hooks use it to find what to bundle. Without it they only
-print `Namespace GIRepository not available` warnings, and the build hangs when
-its window closes.
+## Release
 
-The page itself (`gui/web/`) is added to the bundle by the spec's `datas`, and
-pywebview's own PyInstaller hook collects its libraries. The webview engine is
-not bundled; each platform uses its system one (see [gui.md](gui.md)).
+1. Change the version in all of these:
+   - `pyproject.toml`
+   - `src/nte_history_exporter/__init__.py`
+   - `src/nte_history_exporter/constants.py`
+   - `tests/test_export_contract.py`
+   - the example in `docs/export-format.md`
+2. Push to `main`.
 
-See [gui.md](gui.md) for runtime permissions on each platform.
+**Pushing a change to `pyproject.toml` on `main` starts the release.** If its version is
+higher than the latest tag, `.github/workflows/release.yml` tests, builds and smoke-tests
+everything, then publishes `v<version>`. If not, it stops without releasing. You can also
+run it by hand from the Actions tab.
 
-The GUI spec uses `packaging/icon.png` as its icon, and the CLI spec uses
-`packaging/icon_cli.png`, falling back to `icon.png` without it. Make them
-square, ideally 1024x1024. PyInstaller converts it to `.ico` on Windows and
-`.icns` on macOS, which needs Pillow (part of the `build` extra). Linux
-binaries can't carry an icon, so the Linux builds don't have one.
+Release notes list every commit since the last release, including its description, so write
+commit messages with that in mind.
 
-## Packet capture runtime
+### Test builds
 
-Windows live capture defaults to `--capture-backend auto`, which tries an installed system Npcap runtime first, then the built-in raw-socket backend. If `--capture-backend libpcap` is specified, raw fallback is disabled. If `--capture-backend raw` is specified, only the Windows raw-socket backend is used.
+Run the Release workflow on any other branch to publish a `dev-v<version>` pre-release.
+Running it again replaces that pre-release. The app's update check ignores pre-releases.
 
-Npcap is Windows-only; Linux and macOS use the system libpcap runtime.
+### Release files
 
-The GitHub Actions release does not download or bundle Npcap. The Windows executable can use a user's installed Npcap runtime when present, then falls back to raw sockets. A future pktmon backend can provide the same kind of no-extra-install Windows path that stardb-exporter uses.
+Two things depend on these names, so don't change them on their own:
 
-Npcap is not committed or bundled by default. Windows users who want the Npcap backend should install Npcap separately. Users who do not install Npcap can still use the Windows raw-socket fallback.
+- The README links to `nte-history-exporter.exe`, `-linux` and `-macos`, and
+  `nte-history-exporter-gui.exe`, `-gui-linux` and `-gui-macos.zip`.
+- The [updater](gui.md#updates) downloads the `-gui` files. On macOS it uses the versioned
+  zip, `nte-history-exporter-gui-v<version>-x86_64-apple-darwin.zip`.
 
-## Cross-platform CI shape
+The macOS app is zipped with `ditto` on the machine that built it, because uploading it
+unzipped would lose the permissions and links it needs.
 
-Use one GitHub Actions job per OS. PyInstaller must build on the target platform, so Windows produces `.exe`, macOS produces a macOS binary, and Linux produces a Linux binary.
+## Wiki
 
-This repository has a manual release workflow at:
-
-```text
-.github\workflows\release.yml
-```
-
-It builds Windows, Linux, and macOS artifacts, then publishes a `v<version>` GitHub release with raw binaries and versioned zip files.
-
-Each build job builds the CLI and then the GUI, and smoke-tests both: the CLI
-with `--help`, the GUI with `--smoke-test` (under `xvfb-run` on Linux). The
-macOS `.app` is zipped with `ditto` on the macOS runner itself, because
-artifact upload drops the executable bits and symlinks a bundle needs. The
-release job only renames that zip.
-
-Running the workflow from any branch other than `main` publishes or updates a
-`dev-v<version>` pre-release instead. That is the way to try new builds before
-a real release, and the in-app update check ignores pre-releases.
-
-Linux runners install the libpcap runtime for parity with live-capture usage, but the build itself uses `ctypes` and does not link against libpcap at package time.
+The [GitHub wiki](https://github.com/RishiMenon2004/nte-exporter/wiki) is generated from
+`docs/` whenever a change to it reaches `main`. Edit the files here, because changes made
+on the wiki are overwritten. To add a page, also list it in `DOC_PAGES` and `SIDEBAR` in
+`tools/sync_wiki.py`.

@@ -1,116 +1,91 @@
 # Mapping updates
 
-`tools/update_mappings.py` rebuilds `arcs.json`, `characters.json`,
-`items.json`, `achievements.json`, `inventory.json`, and `stats.json` directly from the current
-[`Waifus-Grace/NTE_Assets`](https://github.com/Waifus-Grace/NTE_Assets)
-tables.
+Packets contain IDs, not names. The names, ranks and other details in exports come from
+JSON files in `mappings/`, which are generated from the game's data tables in
+[`Waifus-Grace/NTE_Assets`](https://github.com/Waifus-Grace/NTE_Assets). Update them when a
+new game version adds rewards, achievements or items.
 
-English display names and achievement descriptions come from
-`Localization/en/game.json`. The data tables
-provide localization namespace/key references and quality metadata; their
-embedded `LocalizedString` values are deliberately ignored.
+| File | Contents |
+| ---- | -------- |
+| `arcs.json`, `characters.json`, `items.json` | Rewards from pulls |
+| `achievements.json` | Achievements |
+| `inventory.json` | Everything else a player can own |
+| `stats.json` | Equipment stats |
 
-The generated files are an authoritative snapshot, not an additive merge.
-When NTE_Assets removes an ID, changes its casing, or updates its metadata, the
-staged mapping reflects that change. This is intentional for a live-service
-game whose asset tables evolve over time.
+The other files in `mappings/` (`permanent_board.json`, `limited_character_board.json`,
+`arc_miracle_box.json` and `mystery_box.json`) define the history pools. They're written by
+hand, and the update never touches them.
 
-## Review workflow
+## Update on GitHub
 
-### GitHub Actions
+Run **Update mappings** from the repository's Actions tab.
 
-Run **Update mappings** from the repository's Actions tab. **Use workflow
-from** selects the exporter branch whose updater is run and the target branch
-for the resulting pull request. The `source_ref` input separately selects an
-NTE_Assets branch, tag, or commit and defaults to `main`.
+- **Use workflow from:** the branch to update.
+- **source_ref:** the NTE_Assets branch, tag or commit to read. Defaults to `main`.
 
-The workflow rebuilds the mappings, runs the complete test suite, uploads the
-JSON review report, and opens a pull request from
-`dev/automated-mapping-update-<selected-branch>`. Running it again for the same
-selected branch updates that branch's open pull request. If the authoritative
-snapshot has not changed, it reports zero changes and does not create a commit
-or pull request.
+It rebuilds the files, runs the tests, and opens a pull request with a report of the
+changes. Running it again updates the same pull request. If nothing changed, it doesn't
+open one.
 
-The repository setting **Allow GitHub Actions to create and approve pull
-requests** must be enabled for automatic pull-request creation. The workflow
-uses only the repository-scoped `GITHUB_TOKEN` and grants it `contents: write`
-and `pull-requests: write` permissions.
+This needs **Allow GitHub Actions to create and approve pull requests** turned on in the
+repository settings.
 
-### Local
+## Update locally
 
-Stage the latest candidate files without touching the committed mappings:
+1. Build the new files. This doesn't change `mappings/`:
 
-```powershell
-python tools/update_mappings.py
-```
+   ```bash
+   python tools/update_mappings.py
+   ```
 
-The required JSON tables are downloaded from the `main` branch by default.
-Pin a tag, branch, or commit for reproducible review:
+2. Review `mapping-update-report.json` in `build/mapping-update/`. It lists everything
+   added, changed and removed.
+3. Apply and test:
 
-```powershell
-python tools/update_mappings.py --source-ref e9752e5963103529f0d683fd0aed4752b7dfad78
-```
+   ```bash
+   python tools/update_mappings.py --apply
+   python -m unittest discover -s tests
+   ```
 
-To use an existing local checkout without network access:
+| Option | Effect |
+| ------ | ------ |
+| `--source-ref <ref>` | Read a specific branch, tag or commit |
+| `--assets-root <folder>` | Read a local copy of NTE_Assets, without the network |
+| `--output-dir <folder>` | Put the new files somewhere else |
+| `--check` | Exit with status 1 if `mappings/` is out of date |
 
-```powershell
-python tools/update_mappings.py --assets-root path\to\NTE_Assets
-```
+## What to expect
 
-The default output is `build/mapping-update/` and contains the six candidate
-mapping files plus `mapping-update-report.json`. The report lists additions,
-updates, and deletions by file and records SHA-256 hashes for every source
-table.
+**The result is a snapshot, not a merge.** If NTE_Assets removes or renames something, so
+does the update. Check removals in the report.
 
-After reviewing the report and diff, apply the validated snapshot explicitly:
+**UIDs aren't affected.** They don't use names, ranks or reward IDs, so an update never
+changes the identity of a pull. Files that were already exported stay as they are.
 
-```powershell
-python tools/update_mappings.py --apply
-python -m pytest -q
-```
+**A missing name can stop the update.** Names come only from
+`Localization/en/game.json`. For rewards and achievements, a missing or ambiguous entry is
+an error. The names inside the data tables are never used instead.
 
-For CI, `--check` exits with status 1 whenever the generated snapshot differs
-from the committed mappings. It still writes the staged artifacts.
+## Where each file comes from
 
-## Source rules
+Ranks come from item quality: orange is `S`, purple is `A` and blue is `B`.
 
-- Every achievement in `DT_AchievementConfigInfo` is emitted to
-  `achievements.json` with its localized title and description, target,
-  category, quality, and rewards.
-- Every Arc in `DT_ForkItemData` is emitted to `arcs.json`.
-- Every character in `DT_Character` is emitted to `characters.json`.
-- Every other ownable item, including equipment, food and fishing gear, is emitted
-  to `inventory.json` for inventory exports. Unlike the reward mappings, rows
-  without an English name are skipped, because these tables contain many
-  unreleased ones.
-- Every stat in `DT_AttributeStaticData` is emitted to `stats.json`.
-- Other pull rewards are selected by `GachaIllustrate` and resolved to the
-  inventory tables for quality and localization keys. Appearance-table IDs
-  provide canonical casing for glider rewards.
-- Vehicle liveries are resolved from their illustration name and icon. Rows
-  whose icon identifies a different reward are treated as unreleased upstream
-  placeholders and skipped until the assets are corrected.
-- Mystery Box rewards are selected from every row in
-  `DT_GashaponLotteryGlobal`. No event IDs are hard-coded, so future rotations
-  are included automatically. Rewards resolve through the inventory, capital,
-  appearance, and vehicle-item tables using case-insensitive IDs.
-- Fashion, avatar-frame, and business-card Mystery Box rewards are categorized
-  as cosmetics; other Mystery Box rewards, including vehicle keys and
-  currencies, are categorized as items.
-- Names are resolved strictly through `Localization/en/game.json`. A missing or
-  ambiguous key fails the update instead of falling back to a DT value.
-- Character-awakening illustration entries are not independent pull rewards
-  and are excluded.
-- Orange, purple, and blue item qualities map to `S`, `A`, and `B`.
+| Output | Source |
+| ------ | ------ |
+| `arcs.json` | Every row of `DT_ForkItemData` |
+| `characters.json` | Every row of `DT_Character` |
+| `achievements.json` | Every row of `DT_AchievementConfigInfo` |
+| `stats.json` | Every row of `DT_AttributeStaticData` |
+| `inventory.json` | The item, currency, vehicle, equipment, food, fishing and heist tables. Rows without an English name are skipped, because many are unreleased. |
+| `items.json` | Rewards listed in `GachaIllustrate`, plus every Mystery Box reward in `DT_GashaponLotteryGlobal` |
 
-## UID compatibility boundary
+Special cases in `items.json`:
 
-This updater reads and writes only the generated reward and achievement mapping files. It never
-reads or writes the permanent, limited, beginner, or Arc pool mapping files.
-Banner IDs, timestamps, record ordering, format version, and all UID inputs are
-therefore unchanged by mapping synchronization.
+- Character awakenings are left out, because they aren't rewards of their own.
+- Glider IDs take their capitalization from the appearance table.
+- Vehicle liveries are matched by illustration name and icon. A row whose icon belongs to a
+  different reward is treated as an unreleased placeholder and skipped.
+- Mystery Box outfits, avatar frames and business cards are `cosmetic`. Everything else from
+  Mystery Box, including vehicle keys and currency, is `item`.
 
-Reward and achievement IDs or display metadata may change or disappear when
-the authoritative NTE_Assets snapshot changes. Existing exports remain
-unchanged; new exports use the current asset snapshot. UID stability is
-independent of display mappings.
+The rules are in `src/nte_history_exporter/mapping_update.py`.

@@ -1,148 +1,123 @@
-# Export Format
+# Export format
 
-The JSON export is the format to use when building tools around captured NTE
-history. It is cleaned for import/use and does not include raw packet bytes or
-decoder-only offsets.
+The exporter writes up to three kinds of JSON file. Tell them apart by `format`:
 
-## JSON shape
+| `format` | Contents | Files |
+| -------- | -------- | ----- |
+| `nte-history-export` | [Pull history](#pull-history) | One per banner |
+| `nte-achievement-export` | [Achievements](#achievements) | One |
+| `nte-inventory-export` | [Inventory](#inventory) | One |
+
+All three are at `format_version` 1. New fields can be added without changing the
+version, so ignore any you don't know.
+
+## Importing pulls
+
+The short version:
+
+1. **Use `uid` as the key.** It's the same every time a pull is exported, so skip any
+   you already have. If you store several accounts, key on `user_uid` plus `uid`.
+2. **Group by `pool_group_id`**, not by banner name. See [Pools](#pools).
+3. **On Monopoly boards, count only `result_type` `dice` as pulls.** Points Gift and
+   Chase Reward rows are extra rewards.
+4. **Keep the order of `records`.** They're newest first (in Mystery Box files, within
+   each `pool_id`). Many share a timestamp, so sorting by time alone loses their order; use
+   `timestamp_group_ordinal`, where 0 is the newest.
+5. **Show `scan.warnings`** to the user. See [Warnings](#warnings).
+
+Don't use `banner.name`, `reward_name`, `reward_type` or `reward_rank` as keys. They come
+from the exporter's mapping files and can change. For a reward newer than the mappings,
+the name and rank are empty.
+
+## Shared fields
+
+Every file has these:
+
+| Field | Meaning |
+| ----- | ------- |
+| `format`, `format_version` | The kind of file and its version |
+| `game` | `Neverness to Everness` |
+| `source` | `live_capture`, `packet_capture` (decoded from a mitmproxy file) or `replay` (developer tool) |
+| `capture_source` | What supplied the packets, such as `npcap`, `libpcap` or `windows_packet` |
+| `exporter` | Exporter name and version |
+| `scan` | Counts and details of the capture |
+| `user_uid` | Game account UID. Left out if unknown. |
+| `server_id` | Account server. Left out if unknown. |
+| `account_region` | `AS`, `NA_SA`, `EU` or `SE`. Left out if the server is unknown or unrecognized. |
+
+## Pull history
 
 ```json
 {
   "format": "nte-history-export",
   "format_version": 1,
   "game": "Neverness to Everness",
-  "source": "packet_capture",
+  "source": "live_capture",
   "capture_source": "npcap",
   "exporter": {
     "name": "nte-history-exporter",
     "version": "0.6.2"
   },
   "banner": {
-    "id": "Lottery_Permanent",
-    "name": "Standard Board",
+    "id": "Lottery_LimitedCharacter",
+    "name": "Limited Character Board",
     "system": "Monopoly",
-    "shared_pity": false
+    "shared_pity": true
   },
   "scan": {
     "mode": "stable_only",
     "boundary_policy": "export_ordinal_stable_groups",
-    "decoded_records": 0,
-    "exported_records": 0,
+    "decoded_records": 25,
+    "exported_records": 25,
     "skipped_records": 0,
-    "warnings": []
+    "warnings": [],
+    "pages_seen": [1, 2, 3, 4, 5]
   },
-  "user_uid": "optional-user-uid",
+  "user_uid": "100000000000",
   "server_id": "23003",
   "account_region": "EU",
   "records": []
 }
 ```
 
-Top-level fields:
+Mystery Box files have `scan.pools` instead of `scan.pages_seen`. It lists the pages and
+record count for each pool.
 
-- `format` / `format_version`: Identify this export format.
-- `game`: Game name.
-- `source` / `capture_source`: Where the export came from.
-- `exporter`: Exporter name and version.
-- `banner`: The history pool this file belongs to.
-- `scan`: Export counts and capture warnings.
-- `user_uid`: Optional game account UID, if known.
-- `server_id`: Optional numeric account-server ID, detected from the initial TCP
-  connection or selected by the user.
-- `account_region`: Region code mapped from a known production `server_id`.
-  Current values are `AS`, `NA_SA`, `EU`, and `SE`. It is omitted for an
-  unrecognized server ID rather than guessed.
-- `records`: Pull/reward records.
+### Pools
 
-## Fields to identify pulls
+`banner.id` and each record's `pool_group_id` hold the same value:
 
-For most tools, prefer these fields:
+| ID | Banner | System |
+| -- | ------ | ------ |
+| `Lottery_Permanent` | Standard Board | Monopoly |
+| `Lottery_LimitedCharacter` | Limited Character Board | Monopoly |
+| `Arc_MiracleBox` | Arc Miracle Box | Gashapon |
+| `Gashapon_MysteryBox` | Mystery Box | Gashapon |
 
-- `uid`: Stable unique ID for this exported pull/reward row.
-- `user_uid`: Account UID, when present. Use this with `uid` if storing data for
-  multiple accounts.
-- `pool_group_id`: Stable pool ID for the record.
-- `pool_id`: The banner rotation the pull came from, such as `Lottery_LingKe`,
-  `ForkLottery_LingKe` or `MangHe_bsj2`. `null` when it could not be decoded.
-- `banner.id`: Stable pool ID for the whole file. This should match
-  `pool_group_id` on records.
-- `timestamp`: Display timestamp from the game history.
-- `timestamp_group_ordinal`: Stable ordering inside records that share the same
-  timestamp.
-- `reward_id`: Stable decoded reward ID.
-- `reward_type`: Reward category, such as `character`, `item`, or `arc`.
-- `quantity`: Reward quantity, for Monopoly records.
-- `roll_result` / `result_type`: Monopoly result details.
+A pool is a shared history, not one event. A new limited character still uses
+`Lottery_LimitedCharacter`. To find the event a pull came from, use `pool_id`.
 
-Current stable pool IDs:
+### Records
 
-- `Lottery_Permanent`: Standard Board.
-- `Lottery_LimitedCharacter`: Limited Character Board. New limited character
-  banners should still use this ID while they share the same history/pity pool.
-- `Arc_MiracleBox`: Arc Miracle Box.
-- `Gashapon_MysteryBox`: Mystery Box. Records are single pulls and history is
-  not split into event rotations by the exporter.
+| Field | Boards | Arc | Mystery Box | Meaning |
+| ----- | :----: | :-: | :---------: | ------- |
+| `uid` | ✓ | ✓ | ✓ | Permanent ID of this record |
+| `pool_group_id` | ✓ | ✓ | ✓ | The [pool](#pools) |
+| `pool_id` | ✓ | ✓ | ✓ | The event it came from, such as `Lottery_LingKe`, or `null` if it couldn't be read |
+| `timestamp` | ✓ | ✓ | ✓ | Time as the game shows it. See [Times](#times). |
+| `timestamp_group_ordinal` | ✓ | ✓ | ✓ | Position among records with the same raw timestamp. 0 is the newest. |
+| `reward_id` | ✓ | ✓ | ✓ | The game's ID for the reward |
+| `reward_name`, `reward_rank` | ✓ | ✓ | ✓ | Display name, and `S`, `A` or `B` |
+| `reward_type` | ✓ | ✓ | ✓ | Such as `character`, `arc`, `item` or `cosmetic` |
+| `result_type` | ✓ | | ✓ | `dice`, `points_gift` or `chase_reward`. Always `single_pull` for Mystery Box. |
+| `roll_result` | ✓ | | | The dice roll. `0` for Points Gift and `-4` for Chase Reward. |
+| `quantity` | ✓ | | ✓ | How many were received. A Mystery Box record is one pull whatever its quantity. |
+| `source_type` | | ✓ | ✓ | `miracle_box` or `mystery_box` |
 
-Avoid using `banner.name`, `reward_name`, `reward_type` or `reward_rank` as primary IDs. They
-are useful display fields, but may change when mapping files are updated.
+`reward_id` uses the capitalization from the mapping files when the reward is known, and
+the game's own otherwise, so compare IDs without regard to case.
 
-Known `reward_id` values are matched case-insensitively and emitted using the
-canonical casing from the bundled mapping. This prevents packet/asset casing
-differences from dropping display metadata or producing different downstream
-IDs. An unknown reward keeps the casing decoded from the packet. Reward IDs are
-not UID inputs, so canonicalizing their casing does not change pull UIDs.
-
-## Stability notes
-
-Every JSON record is exported with a stable `uid`. Re-scanning deeper history can
-add older rows, but already exported rows keep the same `uid`.
-
-Limited character banners are grouped by their shared history pool, not by the
-currently featured character. If the game adds a new visible limited character
-banner that uses the same pool, tools should continue treating it as
-`Lottery_LimitedCharacter`.
-
-If the game adds a genuinely new history pool, the exporter mappings need to be
-updated before tools can identify it cleanly. Reward display data also comes from
-the mapping files, so new rewards may export with stable IDs before they have
-nice names or ranks.
-
-## Boundary policy
-
-NTE history records do not appear to contain a unique server-side roll ID. UIDs are generated from decoded record fields and the record's order within all rows sharing the same raw timestamp.
-
-History always loads page 1 first and is scrolled downward, so the exporter anchors to the continuous run of pages starting at page 1 and ignores anything after the first gap (with a warning). This keeps the newest pages even if a later page is lost, and guarantees the newest timestamp group's ordinal 0 is captured.
-
-Within a timestamp group, ordinal 0 is the newest record and unseen rows can only append after the captured ones, so **every exported UID is stable** — including a partially captured oldest 10-pull. All decoded rows are therefore exported. Re-scanning later simply adds any rows that were not yet captured, with the same UIDs for the rows already seen.
-
-For Monopoly, Points Gift and Chase Reward rows stay in the timestamp group for UID ordinal generation, but only `result_type = dice` rows count toward pull-set sizing. Arc pulls are always 10-pulls. Mystery Box records are single pulls and the final page may contain fewer than five records. Every captured group is exported, including an incomplete oldest pull set, because its captured prefix is ordinal-stable.
-
-## UID generation
-
-The `uid` is the first 32 hex characters of `sha256(source)`. The game does not
-appear to send a stable pull/reward row ID, so the exporter builds one from the
-history pool, raw packet timestamp, and ordinal inside that timestamp group.
-Decoded content such as dice result, reward ID, and quantity is intentionally
-excluded so decoder fixes do not change the identity of an already-captured row.
-
-Monopoly source:
-
-```text
-nte|monopoly|pool_group_id|timestamp_raw|timestamp_group_ordinal
-```
-
-Arc source:
-
-```text
-nte|gashapon|pool_group_id|timestamp_raw|timestamp_group_ordinal
-```
-
-Mystery Box uses the same Gashapon UID source. Reward quantity is preserved,
-but each record represents exactly one pull and has `result_type = single_pull`.
-
-## Example records
-
-Monopoly:
+A board record:
 
 ```json
 {
@@ -161,7 +136,7 @@ Monopoly:
 }
 ```
 
-Arc:
+An Arc record:
 
 ```json
 {
@@ -178,7 +153,7 @@ Arc:
 }
 ```
 
-Mystery Box:
+A Mystery Box record:
 
 ```json
 {
@@ -197,27 +172,46 @@ Mystery Box:
 }
 ```
 
-All Mystery Box pools are exported to one file, and `scan.pools` lists the
-pages seen per pool.
+### Warnings
 
-## Achievement export
+Each entry in `scan.warnings` has a `code` and a readable `reason`.
 
-Achievements are written separately as
-`<user_uid>_Achievements_<date_time>.json`. The document contains only records
-observed in the account's login response; definitions found only in the asset
-mapping are not synthesized into the export.
+| Code | Meaning |
+| ---- | ------- |
+| `PAGE_GAP_DETECTED` | A page was missed, so every page after it was left out. The records in the file are fine. |
+| `DID_NOT_START_AT_PAGE_1` | Page 1 was never captured. UIDs in this file may be wrong, so ask the user to capture again. |
+
+### How UIDs work
+
+The game doesn't appear to send an ID for each pull, so the exporter makes one: the
+first 32 hex characters of the SHA-256 of this text.
+
+```text
+nte|<system>|<pool_group_id>|<raw timestamp>|<timestamp_group_ordinal>
+```
+
+`<system>` is `monopoly` or `gashapon`. The raw timestamp is the 8 bytes from the packet
+as hex, and isn't in the export, so use `uid` as it is instead of recalculating it.
+
+This works because history always loads newest first, starting at page 1. If page 1 was
+captured and no page is missing, the newest record of every timestamp is known to be
+number 0, and scrolling further can only add records after the ones already numbered. So:
+
+- A UID never changes, even for a 10-pull that was only partly captured. Capturing
+  deeper later adds the rest.
+- Pages after a gap are dropped, because their numbering can't be trusted.
+- Reward, dice result and quantity aren't part of the UID, so fixing how they're decoded
+  doesn't change it.
+
+A 10-pull that spans two pages can carry slightly different raw timestamps. The exporter
+gives the whole pull the first one before numbering.
+
+## Achievements
 
 ```json
 {
   "format": "nte-achievement-export",
   "format_version": 1,
-  "game": "Neverness to Everness",
-  "source": "live_capture",
-  "capture_source": "npcap",
-  "exporter": {
-    "name": "nte-history-exporter",
-    "version": "0.6.2"
-  },
   "scan": {
     "in_game": {
       "total_achievements": 367,
@@ -230,9 +224,6 @@ mapping are not synthesized into the export.
       "in_progress_achievements": 4
     }
   },
-  "user_uid": "218216016349",
-  "server_id": "23003",
-  "account_region": "EU",
   "categories": {
     "battle": [
       {
@@ -255,30 +246,23 @@ mapping are not synthesized into the export.
 }
 ```
 
-Achievement fields:
+The [shared fields](#shared-fields) are left out of this example.
 
-- `scan.in_game` and `scan.playstation` separate records visible in game from
-  PlayStation trophy records and report completed/in-progress totals.
-- `categories` groups records by the prefix of their captured ID. The category
-  is therefore not repeated on every record.
-- `status` is `completed` when completion ticks are present and `in_progress`
-  otherwise. An observed compound achievement can be in progress while its
-  numeric `progress` is zero because individual checklist state is server-side.
-- `completed_at` is a decoded UTC time for completed records and `null` for
-  in-progress records.
-- `name`, `description`, `quality`, `target`, and `rewards` are optional display
-  metadata from `mappings/achievements.json`.
-- A newly captured ID missing from the bundled mapping still exports its core
-  captured fields; only optional display metadata is omitted.
-- Asset definitions absent from the network response are not exported because
-  absence cannot distinguish unstarted, locked, or unavailable content.
+- `categories` groups records by the start of their ID, in lower case.
+- `platform` is `in_game` or `playstation`. PlayStation trophies aren't in the in-game
+  list.
+- `status` is `completed` or `in_progress`. An achievement made of several steps can be in
+  progress with a `progress` of 0, because the game doesn't send the individual steps.
+- `completed_at` is in UTC, or `null`.
+- `name`, `description`, `quality`, `target` and `rewards` are missing for achievements
+  newer than the mapping files.
 
-## Inventory export
+**An achievement that isn't in the file isn't necessarily locked.** The file only has what
+the game sent, and it doesn't say why one is absent.
 
-When the inventory is captured, it is written as
-`<user_uid>_Inventory_<date_time>.json`.
-It has the same account and exporter fields as the other exports. This example
-shows one record per section:
+## Inventory
+
+This example shows one record per section:
 
 ```json
 {
@@ -350,23 +334,29 @@ shows one record per section:
 }
 ```
 
-- `instance_id` identifies one owned copy. It is a 64-bit number written as a
-  string, because JavaScript would round it.
-- `equipped_by` is the wearer's character `id`, or `null`.
+The [shared fields](#shared-fields) are left out of this example.
+
+- `instance_id` identifies one owned copy. It's a 64-bit number written as a string,
+  because JavaScript would round it.
+- `equipped_by` is the `id` of the character wearing it, or `null`.
 - `slot` is `module` or `cartridge`.
-- `value` is a fraction when `percent` is true: `0.024` is 2.4%. Main stats have
-  no value because the game doesn't send one.
+- `value` is a fraction when `percent` is true, so `0.024` is 2.4%. Main stats have no
+  value because the game doesn't send one.
 - `category` and `quality` are the game's own item type and color.
-- `acquired_at` is UTC. Pull history timestamps are shown as the game displays
-  them, which has been observed to be 8 hours ahead.
-- `name`, `rank`, `slot`, `category`, `quality` and `percent` come from the
-  mapping files and are `null` for anything newer than them.
-- An `INVENTORY_INCOMPLETE` warning means the capture stopped while the inventory
-  was still loading, so items are missing.
-- An `INVENTORY_DATA_LOST` warning means part of the login was missed, so items
-  may be absent.
+- `name`, `rank`, `slot`, `category`, `quality` and `percent` come from the mapping files,
+  and are `null` for anything newer than them.
 
-## CSV diagnostics
+`scan.warnings` can contain:
 
-CSV exports are mainly for debugging the decoder. Tools should prefer JSON
-unless they specifically need raw packet details.
+| Code | Meaning |
+| ---- | ------- |
+| `INVENTORY_INCOMPLETE` | The capture stopped while the inventory was still loading, so items are missing. |
+| `INVENTORY_DATA_LOST` | Part of the login was missed, so items may be missing. |
+
+With either one, don't treat an absent item as zero.
+
+## Times
+
+`acquired_at` and `completed_at` are in UTC. Pull timestamps are written as the game shows
+them, which has been observed to be 8 hours ahead of UTC. None of them include a time
+zone.

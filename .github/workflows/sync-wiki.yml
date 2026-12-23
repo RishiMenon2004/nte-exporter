@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - docs/**
-      - README.md
       - tools/sync_wiki.py
       - .github/workflows/sync-wiki.yml
 

@@ -30,8 +30,8 @@ keep the fixture readable.
 
 ## Synthetic NTE_Assets fixture
 
-`nte_assets/` mirrors only the six table paths and English localization file
-consumed by the mapping updater. Its rows, IDs, and names are deliberately
+`nte_assets/` mirrors only the tables and English localization file consumed by
+the mapping updater. Its rows, IDs, and names are deliberately
 synthetic and contain no account or personal data. The fixture exercises
 authoritative additions, metadata updates, deletions, translation lookup,
 illustration filtering, and canonical ID casing without depending on the
