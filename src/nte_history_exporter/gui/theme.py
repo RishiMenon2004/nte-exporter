@@ -111,7 +111,7 @@ TEXT = {
     "close_discard": "Close without saving",
     "close_cancel": "Keep capturing",
     "export_choice_title": "Export captured data",
-    "export_choice_message": "How would you like to export your captured data? Importing directly to Chiz.Pink skips writing pull history files to disk. Achievements and your inventory's items are sent too, and their full files are still saved.",
+    "export_choice_message": "How would you like to export your captured data? Pulls imported directly to Chiz.Pink aren't saved as files. Pulls it doesn't track, such as Mystery Box, are saved instead. Achievements and your inventory's items are sent too, and their full files are always saved.",
     "export_save_json": "Save JSON",
     "export_import_site": "Import to {site}",
     "capture_failed_title": "Capture failed",

@@ -103,6 +103,7 @@ class Bridge:
         self._pending_exports: list[dict] = []
         self._pending_account: list[tuple[Path, str]] = []  # Achievements and inventory.
         self._account_written = False
+        self._pulls_written: set[Path] = set()
         self._files_written = False
         self._rows: dict[str, dict] = {}
         self._pages: dict[str, set[int]] = {}
@@ -166,6 +167,7 @@ class Bridge:
             self._pending_exports = []
             self._pending_account = []
             self._account_written = False
+            self._pulls_written = set()
             self._files_written = False
             self._emit("reset")
             backend = settings.get("backend")
@@ -267,8 +269,16 @@ class Bridge:
             with self._lock:
                 self._append((TEXT["drop_sent"].format(site=site["label"]), "success"))
                 self._emit("status", text=TEXT["drop_sent"].format(site=site["label"]))
-                # Unlike pulls, these files are kept: a drop has only part of the
-                # inventory, and a site may not take achievements.
+                # Pulls the site took need no file. Anything it didn't take does,
+                # and so does account data, since a drop has only part of it.
+                skipped = site["drop"].get("skip_banners", ())
+                self._write_pull_files(
+                    [
+                        item
+                        for item in self._pending_exports
+                        if json.loads(item["payload"])["banner"]["id"] in skipped
+                    ]
+                )
                 self._write_account_files()
             return
         with self._lock:
@@ -596,16 +606,22 @@ class Bridge:
     def _write_pending_exports(self) -> int:
         if self._files_written:
             return len(self._pending_exports) + len(self._pending_account)
-        count = 0
-        for item in self._pending_exports:
+        self._write_pull_files(self._pending_exports)
+        self._write_account_files()
+        self._files_written = True
+        return len(self._pending_exports) + len(self._pending_account)
+
+    def _write_pull_files(self, exports: list[dict]) -> None:
+        if self._files_written:
+            return
+        for item in exports:
             path = Path(item["json_path"])
+            if path in self._pulls_written:
+                continue
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(item["payload"], encoding="utf-8")
             self._append((f"Export written: {path}", "muted"))
-            count += 1
-        self._write_account_files()
-        self._files_written = True
-        return count + len(self._pending_account)
+            self._pulls_written.add(path)
 
     def _write_account_files(self) -> None:
         if self._files_written or self._account_written:

@@ -765,6 +765,24 @@ class BridgeTests(unittest.TestCase):
             self.assertFalse(pulls.exists())
             self.assertEqual(self.bridge.save_exports(), 2)
 
+    def test_direct_import_saves_pulls_the_site_does_not_take(self):
+        with TemporaryDirectory() as tmp:
+            names = {"Lottery_LimitedCharacter": "limited.json", "Gashapon_MysteryBox": "mystery.json"}
+            exports = [
+                {"payload": json.dumps({"banner": {"id": banner}, "records": []}), "json_path": Path(tmp) / name}
+                for banner, name in names.items()
+            ]
+            self.ops(("finished", {"exports": exports, "written": False}))
+            with patch("nte_history_exporter.gui.app.webbrowser.open"):
+                self.bridge.open_tracker("chiz_pink", "drop-id.secret")
+                self.bridge.open_tracker("chiz_pink", "drop-id.secret")
+            self.assertEqual([path.name for path in Path(tmp).iterdir()], ["mystery.json"])
+            written = [op for op in self.bridge.poll() if op["op"] == "log" and "mystery.json" in str(op)]
+            self.assertEqual(len(written), 1)
+
+            self.assertEqual(self.bridge.save_exports(), 2)
+            self.assertEqual(len(list(Path(tmp).iterdir())), 2)
+
     def test_non_drop_tracker_writes_pending_exports_before_opening(self):
         with TemporaryDirectory() as tmp:
             json_path = Path(tmp) / "limited.json"
