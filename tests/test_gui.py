@@ -408,6 +408,27 @@ class BridgeTests(unittest.TestCase):
             self.assertTrue(json_path.exists())
             self.assertEqual(json_path.read_text(encoding="utf-8"), payload)
 
+    def test_direct_import_still_saves_account_files(self):
+        with TemporaryDirectory() as tmp:
+            pulls, achievements = Path(tmp) / "limited.json", Path(tmp) / "achievements.json"
+            doc = {"banner": {"id": "Lottery_LimitedCharacter", "name": "Limited"}, "records": []}
+            self.ops(
+                (
+                    "finished",
+                    {
+                        "exports": [{"export": doc, "payload": json.dumps(doc), "json_path": pulls}],
+                        "achievement_path": achievements,
+                        "achievement_payload": "{}",
+                        "written": False,
+                    },
+                )
+            )
+            with patch("nte_history_exporter.gui.app.webbrowser.open"):
+                self.bridge.open_tracker("chiz_pink", "drop-id.secret")
+            self.assertTrue(achievements.exists())
+            self.assertFalse(pulls.exists())
+            self.assertEqual(self.bridge.save_exports(), 2)
+
     def test_non_drop_tracker_writes_pending_exports_before_opening(self):
         with TemporaryDirectory() as tmp:
             json_path = Path(tmp) / "limited.json"

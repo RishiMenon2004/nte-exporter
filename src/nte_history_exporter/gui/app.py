@@ -86,7 +86,8 @@ class Bridge:
         self._closing_confirmed = False
         self._payloads: list[str] = []  # Exports from the latest capture.
         self._pending_exports: list[dict] = []
-        self._pending_achievement: tuple[Path, str] | None = None
+        self._pending_account: list[tuple[Path, str]] = []  # Achievements.
+        self._account_written = False
         self._files_written = False
         self._rows: dict[str, dict] = {}
         self._pages: dict[str, set[int]] = {}
@@ -141,7 +142,8 @@ class Bridge:
             self._pages.clear()
             self._payloads = []
             self._pending_exports = []
-            self._pending_achievement = None
+            self._pending_account = []
+            self._account_written = False
             self._files_written = False
             self._emit("reset")
             backend = settings.get("backend")
@@ -242,9 +244,11 @@ class Bridge:
             with self._lock:
                 self._append((TEXT["drop_sent"].format(site=site["label"]), "success"))
                 self._emit("status", text=TEXT["drop_sent"].format(site=site["label"]))
+                # A drop only carries pulls, so this is the last chance to keep these.
+                self._write_account_files()
             return
         with self._lock:
-            if not self._files_written and (self._pending_exports or self._pending_achievement):
+            if not self._files_written and (self._pending_exports or self._pending_account):
                 saved = self._write_pending_exports()
                 if saved:
                     self._emit("status", text=TEXT["status_done"].format(count=saved))
@@ -455,9 +459,14 @@ class Bridge:
         self._pending_exports = [
             export for export in exports if export.get("json_path") is not None and isinstance(export.get("payload"), str)
         ]
-        ach_path = result.get("achievement_path")
-        ach_payload = result.get("achievement_payload")
-        self._pending_achievement = (ach_path, ach_payload) if ach_path is not None and isinstance(ach_payload, str) else None
+        account = [
+            (result.get(f"{name}_path"), result.get(f"{name}_payload"))
+            for name in ("achievement",)
+        ]
+        account = [(path, payload) for path, payload in account if path is not None]
+        self._pending_account = [
+            (path, payload) for path, payload in account if isinstance(payload, str)
+        ]
         self._files_written = bool(result.get("written", False))
         pull_banners = _extract_pull_banners(exports)
         if pull_banners:
@@ -467,7 +476,7 @@ class Bridge:
             self._emit("copy", text=exports[0]["payload"])
         elif self._copy_after_capture and len(exports) > 1:
             self._append((TEXT["copy_skipped"], "muted"))
-        total = len(exports) + (ach_path is not None)
+        total = len(exports) + len(account)
         if self._close_when_done:
             saved = self._write_pending_exports() if not self._files_written else total
             self._emit("status", text=TEXT["status_done"].format(count=saved))
@@ -476,7 +485,7 @@ class Bridge:
         if total == 0:
             self._emit("status", text=TEXT["status_done"].format(count=0))
             return
-        if self._files_written or (not self._pending_exports and self._pending_achievement is None):
+        if self._files_written or not (self._pending_exports or self._pending_account):
             self._emit("status", text=TEXT["status_done"].format(count=total))
             return
         self._emit("status", text=TEXT["status_captured"].format(count=total))
@@ -544,7 +553,7 @@ class Bridge:
 
     def _write_pending_exports(self) -> int:
         if self._files_written:
-            return len(self._pending_exports) + (self._pending_achievement is not None)
+            return len(self._pending_exports) + len(self._pending_account)
         count = 0
         for item in self._pending_exports:
             path = Path(item["json_path"])
@@ -552,15 +561,19 @@ class Bridge:
             path.write_text(item["payload"], encoding="utf-8")
             self._append((f"Export written: {path}", "muted"))
             count += 1
-        if self._pending_achievement is not None:
-            ach_path, ach_payload = self._pending_achievement
-            ach_path = Path(ach_path)
-            ach_path.parent.mkdir(parents=True, exist_ok=True)
-            ach_path.write_text(ach_payload, encoding="utf-8")
-            self._append((f"Export written: {ach_path}", "muted"))
-            count += 1
+        self._write_account_files()
         self._files_written = True
-        return count
+        return count + len(self._pending_account)
+
+    def _write_account_files(self) -> None:
+        if self._files_written or self._account_written:
+            return
+        for path, payload in self._pending_account:
+            path = Path(path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(payload, encoding="utf-8")
+            self._append((f"Export written: {path}", "muted"))
+        self._account_written = True
 
     def _update_label(self) -> str:
         key = "update_install" if self_update.find_asset(self._update) else "update_available"

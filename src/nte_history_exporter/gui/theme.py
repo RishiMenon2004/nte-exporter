@@ -102,7 +102,7 @@ TEXT = {
     "close_discard": "Close without saving",
     "close_cancel": "Keep capturing",
     "export_choice_title": "Export captured data",
-    "export_choice_message": "How would you like to export your captured data? Importing directly to Chiz.Pink skips writing JSON files to disk.",
+    "export_choice_message": "How would you like to export your captured data? Importing directly to Chiz.Pink skips writing pull history files to disk; achievements are still saved.",
     "export_save_json": "Save JSON",
     "export_import_site": "Import to {site}",
     "capture_failed_title": "Capture failed",
