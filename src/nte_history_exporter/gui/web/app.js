@@ -46,6 +46,13 @@ const ACTIVE_BANNERS = [
   },
 ];
 
+// The current version's Mystery Box, which runs for both banner phases.
+const MYSTERY_BOX = {
+  bg: `${CHIZ_ASSET_BASE}/events/version1.6/mystery_box_camp_roam.webp`,
+  themeColor: "#4f8c3c",
+  yOffset: "62%",
+};
+
 function currentActiveBanner() {
   const now = Date.now();
   return ACTIVE_BANNERS.find((b) => now >= b.start && now < b.end) || ACTIVE_BANNERS[ACTIVE_BANNERS.length - 1];
@@ -191,6 +198,10 @@ function buildBannerTabs() {
     } else if (tab.kind === "permanent") {
       button.style.setProperty("--tab-bg", `url("${CHIZ_ASSET_BASE}/events/gacha_permanent.webp")`);
       button.style.setProperty("--tab-offset", "50%");
+    } else if (tab.kind === "mystery_box") {
+      button.style.setProperty("--tab-bg", `url("${MYSTERY_BOX.bg}")`);
+      button.style.setProperty("--tab-color", MYSTERY_BOX.themeColor);
+      button.style.setProperty("--tab-offset", MYSTERY_BOX.yOffset);
     }
     button.append(el("span", "banner-tab-name", TEXT[tab.textKey]));
     if (tab.id !== "summary") {

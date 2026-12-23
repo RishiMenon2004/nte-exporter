@@ -721,6 +721,9 @@ input[type="text"]::placeholder {
 }
 .banner-tab[data-kind="mystery_box"] {
   --tab-color: #dea745;
+  /* Zoomed in on the vehicle, which stands left of centre. */
+  background-position: center, left var(--tab-offset, 50%);
+  background-size: 100%, 165%;
 }
 .banner-tab[data-has-data="false"]:not(.selected) {
   opacity: 0.45;
