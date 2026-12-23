@@ -3,12 +3,14 @@ import os
 import queue
 import re
 import threading
+from types import SimpleNamespace
 
 from tests.support import *  # noqa: F401,F403
 from nte_history_exporter.gui import theme, trackers
 from nte_history_exporter.gui.app import Bridge, format_pages
 from nte_history_exporter.gui.reporter import GuiReporter, PromptReply
 from nte_history_exporter.live_capture.runner import run_live_capture
+from tests.test_inventory import CONNECTION, login_packets
 
 
 def drain(events: queue.Queue) -> list[tuple]:
@@ -73,6 +75,173 @@ class GuiReporterTests(unittest.TestCase):
             run_live_capture(interface_ip="192.0.2.1", reporter=GuiReporter(events), stop_requested=lambda: True)
 
         self.assertIn(("log", "No history pages were captured.", "warning"), drain(events))
+
+    def run_login_capture(self, *scans):
+        class LoginCapture(IdleCapture):
+            name, detail, fallback_reason = "npcap", "", None
+
+            def packets(self):
+                for payload in login_packets():
+                    yield SimpleNamespace(
+                        protocol="udp",
+                        payload=payload,
+                        src_ip=CONNECTION[0],
+                        src_port=CONNECTION[1],
+                        dst_ip="192.0.2.1",
+                        dst_port=CONNECTION[2],
+                    )
+                yield None
+
+        events = queue.Queue()
+        with (
+            patch(
+                "nte_history_exporter.live_capture.runner.open_capture_backend",
+                return_value=LoginCapture(),
+            ),
+            patch("nte_history_exporter.live_capture.runner.INVENTORY_SETTLE_SECONDS", 0),
+        ):
+            result = run_live_capture(
+                scans=scans,
+                interface_ip="192.0.2.1",
+                user_uid="123",
+                reporter=GuiReporter(events),
+                stop_requested=lambda: False,
+                write_files=False,
+            )
+        return result, drain(events)
+
+    def test_inventory_scan_captures_the_inventory_at_login(self):
+        result, events = self.run_login_capture("inventory")
+
+        self.assertRegex(result["inventory_path"].name, r"^123_Inventory_\d{8}_\d{6}")
+        self.assertFalse(result["inventory_path"].exists())
+        export = json.loads(result["inventory_payload"])
+        self.assertEqual(export["scan"]["equipment"], 1)
+        self.assertEqual([e for e in events if e[0] == "inventory"], [("inventory", 1, 1, 1, 15, True)])
+        self.assertEqual([e[0] for e in events].count("inventory_loading"), 1)
+
+    def test_stopping_before_the_inventory_has_loaded(self):
+        payloads = login_packets()
+        for count, warning in (
+            (1, "  The capture stopped before it arrived"),
+            (len(payloads), None),
+        ):
+            sent = []
+
+            class LoginCapture(IdleCapture):
+                def packets(self):
+                    for payload in payloads[:count]:
+                        sent.append(payload)
+                        yield SimpleNamespace(
+                            protocol="udp",
+                            payload=payload,
+                            src_ip=CONNECTION[0],
+                            src_port=CONNECTION[1],
+                            dst_ip="192.0.2.1",
+                            dst_port=CONNECTION[2],
+                        )
+                    sent.append(None)
+                    yield None
+
+            events = queue.Queue()
+            with (
+                self.subTest(count=count),
+                patch(
+                    "nte_history_exporter.live_capture.runner.open_capture_backend",
+                    return_value=LoginCapture(),
+                ),
+            ):
+                result = run_live_capture(
+                    scans=("inventory",),
+                    interface_ip="192.0.2.1",
+                    user_uid="123",
+                    reporter=GuiReporter(events),
+                    stop_requested=lambda: len(sent) > count,
+                    write_files=False,
+                )
+                seen = drain(events)
+                self.assertIn(("inventory_loading",), seen)
+                if warning:
+                    self.assertIsNone(result["inventory_payload"])
+                    self.assertTrue(
+                        any(e[0] == "log" and warning.strip() in e[1] for e in seen), seen
+                    )
+                else:
+                    warnings = json.loads(result["inventory_payload"])["scan"]["warnings"]
+                    self.assertEqual([w["code"] for w in warnings], ["INVENTORY_INCOMPLETE"])
+                    self.assertIn(("inventory", 1, 1, 1, 15, False), seen)
+
+    def test_pull_scan_ignores_the_inventory(self):
+        result, events = self.run_login_capture("pulls")
+
+        self.assertIsNone(result["inventory_path"])
+        self.assertNotIn("inventory", [event[0] for event in events])
+        self.assertIn(("log", "No history pages were captured.", "warning"), events)
+
+    def test_pages_are_only_collected_when_scanning_pulls(self):
+        class HistoryCapture(IdleCapture):
+            def packets(self):
+                yield from fixture_packets("replay")
+
+        for scans in (("pulls",), ("inventory",), ("achievements", "inventory")):
+            events = queue.Queue()
+            with (
+                self.subTest(scans=scans),
+                patch(
+                    "nte_history_exporter.live_capture.runner.open_capture_backend",
+                    return_value=HistoryCapture(),
+                ),
+                patch.object(GuiReporter, "prompt_server_id", return_value=None),
+            ):
+                result = run_live_capture(
+                    scans=scans,
+                    interface_ip=load_network_fixture()["local_ip"],
+                    user_uid="123",
+                    reporter=GuiReporter(events),
+                    stop_requested=lambda: False,
+                    write_files=False,
+                )
+                names = [event[0] for event in drain(events)]
+                self.assertEqual(bool(result["exports"]), "pulls" in scans)
+                self.assertEqual("page" in names, "pulls" in scans)
+
+    def test_missing_login_data_is_reported_for_each_scan(self):
+        for scans, message in (
+            (("inventory",), "Your inventory was not captured."),
+            (("achievements",), "Your achievements were not captured."),
+            (("achievements", "inventory"), "Your achievements and inventory were not captured."),
+        ):
+            events = queue.Queue()
+            with (
+                self.subTest(scans=scans),
+                patch(
+                    "nte_history_exporter.live_capture.runner.open_capture_backend",
+                    return_value=IdleCapture(),
+                ),
+            ):
+                run_live_capture(
+                    scans=scans,
+                    interface_ip="192.0.2.1",
+                    reporter=GuiReporter(events),
+                    stop_requested=lambda: True,
+                )
+                logs = [event[1] for event in drain(events) if event[0] == "log"]
+                self.assertIn(message, logs)
+                self.assertNotIn("No history pages were captured.", logs)
+
+    def test_runner_rejects_an_unknown_or_empty_scan(self):
+        for scans in ((), ("pulls", "nonsense")):
+            with self.subTest(scans=scans), self.assertRaises(ValueError):
+                run_live_capture(scans=scans, interface_ip="192.0.2.1")
+
+    def test_cli_scan_list(self):
+        from nte_history_exporter import cli
+
+        self.assertEqual(cli.parse_scans("inventory, pulls"), ("pulls", "inventory"))
+        with patch("sys.stderr"):
+            for argv in (["--scan", "nonsense"], ["--scan", ""], ["--scan", "pulls", "x.flows"]):
+                with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                    cli.main(argv)
 
     def test_prompt_blocks_until_answered(self):
         events = queue.Queue()

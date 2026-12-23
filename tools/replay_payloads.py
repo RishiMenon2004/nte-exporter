@@ -22,9 +22,18 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from nte_history_exporter.decoder.inventory import InventoryCollector
 from nte_history_exporter.export.csv_export import write_csv
-from nte_history_exporter.export.json_export import build_export_json
-from nte_history_exporter.live_capture.runner import collect_export_rows, export_paths
+from nte_history_exporter.export.json_export import (
+    build_export_json,
+    build_inventory_export_json,
+)
+from nte_history_exporter.live_capture.runner import (
+    _account_export_path,
+    collect_export_rows,
+    export_paths,
+    inventory_counts,
+)
 from nte_history_exporter.live_capture.session import LiveHistorySession, UdpPacket
 
 
@@ -41,23 +50,46 @@ def main(argv: list[str] | None = None) -> int:
     local_ip = data.get("local_ip", "192.0.2.1")
 
     session = LiveHistorySession(local_ip)
+    inventory = InventoryCollector()
     for packet in data["packets"]:
-        session.process_packet(
-            UdpPacket(
-                timestamp=packet.get("timestamp", 0.0),
-                src_ip=packet["src_ip"],
-                dst_ip=packet["dst_ip"],
-                src_port=packet["src_port"],
-                dst_port=packet["dst_port"],
-                payload=bytes.fromhex(packet["payload_hex"]),
-                protocol=packet.get("protocol", "udp"),
-            )
+        udp_packet = UdpPacket(
+            timestamp=packet.get("timestamp", 0.0),
+            src_ip=packet["src_ip"],
+            dst_ip=packet["dst_ip"],
+            src_port=packet["src_port"],
+            dst_port=packet["dst_port"],
+            payload=bytes.fromhex(packet["payload_hex"]),
+            protocol=packet.get("protocol", "udp"),
         )
+        session.process_packet(udp_packet)
+        if udp_packet.protocol == "udp" and udp_packet.dst_ip == local_ip:
+            inventory.feed(
+                (udp_packet.src_ip, udp_packet.src_port, udp_packet.dst_port),
+                udp_packet.payload,
+            )
+    inventory.finish()
+
+    snapshot = inventory.snapshot()
+    if snapshot:
+        path = _account_export_path("Inventory", session.user_uid)
+        export = build_inventory_export_json(
+            snapshot,
+            source="replay",
+            capture_source=Path(args.capture_source).name,
+            user_uid=session.user_uid,
+            server_id=session.server_id,
+        )
+        path.write_text(json.dumps(export, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        characters, arcs, equipment, items = inventory_counts(snapshot)
+        print(f"Inventory: {characters} characters, {arcs} arcs, {equipment} equipment, {items} items")
+        for warning in export["scan"]["warnings"]:
+            print(f"  {warning['code']}: {warning['reason']}")
+        print(f"  JSON: {path}")
 
     kinds = session.kinds_seen()
     if not kinds:
         print("No history pages were captured in this file.")
-        return 1
+        return 0 if snapshot else 1
 
     for kind in session.export_kinds():
         rows, warnings, pages_seen, pools = collect_export_rows(session, kind)

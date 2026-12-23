@@ -35,9 +35,9 @@ Windows and Linux zips contain both the command-line and GUI builds.
 
 > [!IMPORTANT]
 > Start the exporter **before pressing Start on the game's main menu**. This is
-> required for achievement capture and enables automatic user UID and
+> required for achievement and inventory capture, and enables automatic user UID and
 > account-server detection. If already in game, pull-history capture still
-> works, but achievements require returning to the main menu and logging in
+> works, but achievements and inventory require returning to the main menu and logging in
 > again; missing account details are requested before saving.
 
 ### Windows
@@ -87,6 +87,7 @@ again to close the exporter. Exports are written under `exports\` as:
 - `<user_uid>_Arc_<date_time>.json`
 - `<user_uid>_MysteryBox_<date_time>.json`
 - `<user_uid>_Achievements_<date_time>.json`
+- `<user_uid>_Inventory_<date_time>.json` (only with `--scan inventory`)
 
 If the user UID is not detected automatically, the console asks for it before
 saving. Leaving it blank saves as `unknown_<banner>_<date_time>.json`, but may
@@ -134,11 +135,28 @@ has been decoded. Every observed record without a completion timestamp is
 classified as `in_progress`, even when its numeric progress is zero; compound
 achievements can track hidden checklist progress this way.
 
+### Inventory
+
+The inventory is only captured when you ask for it. `--scan` takes any combination
+of `pulls`, `achievements` and `inventory`, separated by commas:
+
+```powershell
+.\nte-history-exporter.exe --scan inventory
+.\nte-history-exporter.exe --scan pulls,achievements,inventory
+```
+
+Your characters, arcs, equipment and other items are loaded during login and
+written to `exports/<user_uid>_Inventory_*.json`. Quantity changes and new items
+seen later in the capture are applied, but the export is best treated as your
+inventory at login; see [Limitations](limitations.md). The fields are described
+in [Export format](export-format.md#inventory-export).
+
 ## Options
 
 | Flag      | Effect                                              |
 | --------- | --------------------------------------------------- |
 | `--live`  | Capture live traffic, including achievements loaded at login. |
+| `--scan <list>` | What to capture live, separated by commas: `pulls`, `achievements`, `inventory`. Defaults to `pulls,achievements`. |
 | `--debug` | Also write the research CSV, privacy-safe capture diagnostics, and sanitized replay payloads. |
 | `--user-uid <uid>` | Override the auto-detected NTE user UID in the JSON export. |
 | `--copy-clipboard` | Copy a single live export JSON to clipboard after saving. |

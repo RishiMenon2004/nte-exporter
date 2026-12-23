@@ -12,8 +12,15 @@ from nte_history_exporter.export.json_export import build_export_json
 from nte_history_exporter.live_capture.libpcap import LibpcapUnavailable
 from nte_history_exporter.live_capture.diagnostics import new_diagnostics_path, write_capture_diagnostics
 from nte_history_exporter.live_capture.payload_export import write_payload_capture
-from nte_history_exporter.live_capture.runner import export_paths, run_live_capture
+from nte_history_exporter.live_capture.runner import DEFAULT_SCANS, SCANS, export_paths, run_live_capture
 from nte_history_exporter.update_check import check_for_update
+
+
+def parse_scans(value: str) -> tuple[str, ...]:
+    chosen = {name.strip().lower() for name in value.split(",")}
+    if not chosen <= set(SCANS):
+        raise argparse.ArgumentTypeError(f"choose one or more of {', '.join(SCANS)}, separated by commas")
+    return tuple(name for name in SCANS if name in chosen)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,6 +29,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("capture_source", nargs="?", help="mitmproxy .flows file; omit when using --live")
     parser.add_argument("--live", action="store_true", help="capture live game traffic instead of reading a .flows file")
+    parser.add_argument(
+        "--scan",
+        type=parse_scans,
+        default=None,
+        metavar="LIST",
+        help=(
+            f"what to capture live, separated by commas: {', '.join(SCANS)} "
+            f"(default: {','.join(DEFAULT_SCANS)})"
+        ),
+    )
     parser.add_argument("--flow-index", type=int, default=None)
     parser.add_argument("--interface-ip", default=None, help="local IPv4 address to bind for live capture")
     parser.add_argument(
@@ -44,7 +61,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.scan and args.capture_source and not args.live:
+        parser.error("--scan only applies to a live capture")
     console.print_banner()
     update = check_for_update(EXPORTER_VERSION)
     if update:
@@ -52,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.live or not args.capture_source:
         try:
             run_live_capture(
+                scans=args.scan or DEFAULT_SCANS,
                 interface_ip=args.interface_ip,
                 capture_backend=args.capture_backend,
                 copy_clipboard=args.copy_clipboard,

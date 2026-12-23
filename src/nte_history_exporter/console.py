@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import Collection
 
 from nte_history_exporter.constants import EXPORTER_VERSION, GAME_NAME
 from nte_history_exporter.decoder.server_region import SERVER_REGIONS
@@ -62,40 +63,55 @@ def print_banner() -> None:
     print()
     print(rule("="))
     print(style(f"  NTE History Exporter  v{EXPORTER_VERSION}", BOLD, CYAN))
-    print(style(f"  {GAME_NAME} history and achievements -> JSON", DIM))
+    print(style(f"  {GAME_NAME} history, achievements and inventory -> JSON", DIM))
     print(style(f"  {REPOSITORY_URL}", DIM))
     heart = "❤️" if (getattr(sys.stdout, "encoding", None) or "").lower().replace("-", "") == "utf8" else "<3"
     print(style("  Created with ", DIM) + style(heart, RED) + style(" by Golumpa, maintained by RishiMenon2004", DIM))
     print(rule("="))
 
 
-def print_live_instructions(local_ip: str, backend: str = "windows_raw", detail: str = "") -> None:
+def print_live_instructions(
+    local_ip: str,
+    backend: str = "windows_raw",
+    detail: str = "",
+    *,
+    scans: Collection[str] = ("pulls", "achievements"),
+) -> None:
     print()
     print(style("  Listening on ", DIM) + style(local_ip, BOLD))
     backend_detail = f" ({detail})" if detail and detail != local_ip else ""
     print(style(f"  Capture backend: {backend}{backend_detail}", DIM))
+    print(style(f"  Capturing: {', '.join(scans)}", DIM))
     print()
     print(style("  Before you begin", BOLD))
     print("    Start this exporter before pressing Start on the game's")
-    print("    main menu. This lets it capture your achievements and")
-    print("    detect your account UID and server automatically.")
+    print("    main menu. Your account UID, server, achievements and")
+    print("    inventory are only sent while you log in.")
     print()
-    print("    Already in game? Pull history still works, but achievement")
-    print("    capture requires restarting the game. Missing account details")
-    print("    will be requested when your exports are saved.")
-    print()
-    print(style("  Pull history", BOLD))
-    print("    Open a supported history screen, start at page 1, then")
-    print("    scroll through every page you want to export. Go one page")
-    print("    further so the exporter can confirm the final pull group.")
-    print()
-    print(style("    Monopoly:", DIM) + " Standard Board or Limited Character Board")
-    print(style("    Gashapon:", DIM) + " Arc Miracle Box or Mystery Box")
-    print(style("    You can capture more than one board in the same session.", DIM))
-    print()
-    print(style("  Achievements", BOLD))
-    print("    Your tracked achievements are captured automatically when")
-    print("    you log in after following the step above.")
+    print("    Already in game? Pull history still works, but for the rest")
+    print("    you need to return to the main menu and log in again.")
+    print("    Missing account details will be requested when your exports")
+    print("    are saved.")
+    if "pulls" in scans:
+        print()
+        print(style("  Pull history", BOLD))
+        print("    Open a supported history screen, start at page 1, then")
+        print("    scroll through every page you want to export. Go one page")
+        print("    further so the exporter can confirm the final pull group.")
+        print()
+        print(style("    Monopoly:", DIM) + " Standard Board or Limited Character Board")
+        print(style("    Gashapon:", DIM) + " Arc Miracle Box or Mystery Box")
+        print(style("    You can capture more than one board in the same session.", DIM))
+    if "achievements" in scans:
+        print()
+        print(style("  Achievements", BOLD))
+        print("    Your tracked achievements are captured automatically when")
+        print("    you log in.")
+    if "inventory" in scans:
+        print()
+        print(style("  Inventory", BOLD))
+        print("    Your characters, arcs, equipment and other items are")
+        print("    captured automatically, up to a minute after you log in.")
     print()
     print(style("  Ready - use the game, then press any key here when finished.", BOLD, GREEN))
     print(rule())
@@ -104,6 +120,27 @@ def print_live_instructions(local_ip: str, backend: str = "windows_raw", detail:
 def print_page_captured(label: str, page: int | None, *, recaptured: bool = False) -> None:
     action = "recaptured" if recaptured else "page"
     print(style("  + ", GREEN, BOLD) + label + style(f"  {action} {page}", DIM))
+
+
+def print_inventory_loading() -> None:
+    print(style("  + ", GREEN, BOLD) + "Login detected, waiting for your inventory")
+    print(style("      This can take up to a minute. Keep capturing until it arrives.", DIM))
+
+
+def print_inventory_captured(
+    characters: int, arcs: int, equipment: int, items: int, *, complete: bool = True
+) -> None:
+    if complete:
+        print(style("  + ", GREEN, BOLD) + "Inventory captured")
+    else:
+        print(style("  ! ", YELLOW, BOLD) + "Inventory only partly captured")
+    print(
+        style(
+            f"      {characters} characters, {arcs} arcs, "
+            f"{equipment} equipment, {items} other items",
+            DIM,
+        )
+    )
 
 
 def print_achievements_captured(

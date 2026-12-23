@@ -18,3 +18,10 @@ This is a prototype. It supports the four banners listed in the
   `completed` or `in_progress`. Some compound achievements report progress `0`
   while the server tracks hidden checklist progress, so every record without a
   completion time is `in_progress`.
+- The inventory is only sent while logging in, so a capture started in game
+  doesn't include it until you log in again. Later quantity changes and new items are applied, but the
+  message for an item being removed (such as an arc used as material) hasn't been
+  identified, so items removed during the capture can still be listed.
+- Equipment main stats are exported without values, because the game doesn't send
+  them: they follow from the item and its level.
+- Locked and discarded markings, and character skill levels, aren't decoded.

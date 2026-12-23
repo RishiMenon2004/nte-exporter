@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import queue
 import threading
+from typing import Collection
 
 
 class PromptReply:
@@ -36,7 +37,9 @@ class GuiReporter:
     def _log(self, text: str, tag: str = "info") -> None:
         self._emit("log", text, tag)
 
-    def print_live_instructions(self, local_ip: str, backend: str = "windows_raw", detail: str = "") -> None:
+    def print_live_instructions(
+        self, local_ip: str, backend: str = "windows_raw", detail: str = "", *, scans: Collection[str] = ()
+    ) -> None:
         self._emit("listening", local_ip, backend, detail)
 
     def print_capture_fallback(self, reason: str) -> None:
@@ -58,6 +61,14 @@ class GuiReporter:
             playstation_completed,
             playstation_in_progress,
         )
+
+    def print_inventory_loading(self) -> None:
+        self._emit("inventory_loading")
+
+    def print_inventory_captured(
+        self, characters: int, arcs: int, equipment: int, items: int, *, complete: bool = True
+    ) -> None:
+        self._emit("inventory", characters, arcs, equipment, items, complete)
 
     def print_page_captured(self, label: str, page: int | None, *, recaptured: bool = False) -> None:
         self._emit("page", label, page, recaptured)
