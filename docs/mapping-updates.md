@@ -1,7 +1,7 @@
 # Mapping updates
 
 `tools/update_mappings.py` rebuilds `arcs.json`, `characters.json`,
-`items.json`, and `achievements.json` directly from the current
+`items.json`, `achievements.json`, `inventory.json`, and `stats.json` directly from the current
 [`Waifus-Grace/NTE_Assets`](https://github.com/Waifus-Grace/NTE_Assets)
 tables.
 
@@ -57,7 +57,7 @@ To use an existing local checkout without network access:
 python tools/update_mappings.py --assets-root path\to\NTE_Assets
 ```
 
-The default output is `build/mapping-update/` and contains the four candidate
+The default output is `build/mapping-update/` and contains the six candidate
 mapping files plus `mapping-update-report.json`. The report lists additions,
 updates, and deletions by file and records SHA-256 hashes for every source
 table.
@@ -79,6 +79,11 @@ from the committed mappings. It still writes the staged artifacts.
   category, quality, and rewards.
 - Every Arc in `DT_ForkItemData` is emitted to `arcs.json`.
 - Every character in `DT_Character` is emitted to `characters.json`.
+- Every other ownable item, including equipment, food and fishing gear, is emitted
+  to `inventory.json` for inventory exports. Unlike the reward mappings, rows
+  without an English name are skipped, because these tables contain many
+  unreleased ones.
+- Every stat in `DT_AttributeStaticData` is emitted to `stats.json`.
 - Other pull rewards are selected by `GachaIllustrate` and resolved to the
   inventory tables for quality and localization keys. Appearance-table IDs
   provide canonical casing for glider rewards.

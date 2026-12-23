@@ -37,6 +37,8 @@ def sample_current():
             "OldTicket": {"type": "item", "name": "Retired Ticket", "rank": "B"},
         },
         "achievements.json": {},
+        "inventory.json": {},
+        "stats.json": {},
     }
 
 
@@ -55,7 +57,7 @@ class MappingUpdateTests(unittest.TestCase):
         self.assertNotIn("fork_retired", result.mappings["arcs.json"])
         self.assertNotIn("OldTicket", result.mappings["items.json"])
         self.assertNotEqual(result.mappings["characters.json"]["1003"], current["characters.json"]["1003"])
-        self.assertEqual(result.report["changes"], {"additions": 6, "updates": 2, "deletions": 3})
+        self.assertEqual(result.report["changes"], {"additions": 15, "updates": 2, "deletions": 3})
         self.assertIs(result.report["safety"]["authoritative_snapshot"], True)
         self.assertIs(result.report["safety"]["deletions_allowed"], True)
         self.assertIs(result.report["safety"]["uid_inputs_touched"], False)
@@ -70,6 +72,21 @@ class MappingUpdateTests(unittest.TestCase):
                 "target": 50,
                 "rewards": [{"item_id": "Annulith", "amount": 10}],
             },
+        )
+
+    def test_inventory_mapping_names_everything_ownable(self):
+        _current, result = build_sample_update()
+        inventory = result.mappings["inventory.json"]
+
+        self.assertEqual(
+            inventory["Test_core"],
+            {"name": "Test Cartridge", "category": "equipment_core", "quality": "purple"},
+        )
+        self.assertEqual(inventory["Food_10"]["quality"], "green")
+        # Rows without an English name are skipped rather than failing the update.
+        self.assertNotIn("Food_unnamed", inventory)
+        self.assertEqual(
+            result.mappings["stats.json"]["CritBase"], {"name": "CRIT Rate", "percent": True}
         )
 
     def test_items_use_illustrations_as_filter_and_asset_tables_as_authority(self):

@@ -23,6 +23,10 @@ ACHIEVEMENTS: dict[str, dict[str, Any]] = load_mapping_file("achievements.json")
 ACHIEVEMENTS_BY_CASEFOLD = {
     achievement_id.casefold(): meta for achievement_id, meta in ACHIEVEMENTS.items()
 }
+INVENTORY_BY_CASEFOLD: dict[str, dict[str, Any]] = {
+    item_id.casefold(): meta for item_id, meta in load_mapping_file("inventory.json").items()
+}
+STATS: dict[str, dict[str, Any]] = load_mapping_file("stats.json")
 
 # Reward keys in Monopoly history packets are the reward id string itself
 # (ASCII*4 with carry, see decoder.protocol.decode_reward_key), so all reward

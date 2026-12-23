@@ -1,0 +1,1 @@
+[{"Rows":{"cell2_test_Orange":{"ItemType":"EItemType::ITEM_TYPE_EQUIPMENT","ItemName":{"TableId":"/Game/Text/ST_Item.ST_Item","Key":"module_2"},"ItemQuality":"EItemQuality::ITEM_QUALITY_ORANGE"},"Test_core":{"ItemType":"EItemType::ITEM_TYPE_EQUIPMENT_CORE","ItemName":{"TableId":"/Game/Text/ST_Item.ST_Item","Key":"core_test"},"ItemQuality":"EItemQuality::ITEM_QUALITY_PURPLE"}}}]

@@ -1,0 +1,1 @@
+[{"Rows":{"Food_10":{"ItemType":"EItemType::ITEM_TYPE_COOK_FOOD","ItemName":{"TableId":"/Game/Text/ST_Item.ST_Item","Key":"food_10"},"ItemQuality":"EItemQuality::ITEM_QUALITY_GREEN"},"Food_unnamed":{"ItemType":"EItemType::ITEM_TYPE_COOK_FOOD","ItemName":{"TableId":"/Game/Text/ST_Item.ST_Item","Key":"food_missing"},"ItemQuality":"EItemQuality::ITEM_QUALITY_BLUE"}}}]

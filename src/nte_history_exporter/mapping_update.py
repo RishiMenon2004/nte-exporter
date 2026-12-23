@@ -22,9 +22,37 @@ ASSET_TABLES = {
     "mystery_box_pools": "DataTable/GashaponLottery/DT_GashaponLotteryGlobal.json",
     "achievements": "DataTable/DT_AchievementConfigInfo.json",
     "vehicle_inventory": "DataTable/Vehicle/DT_VehicleItemData.json",
+    "equipment": "DataTable/Equipment/DT_Equipment.json",
+    "food": "DataTable/Food/DT_FoodItemData.json",
+    "fish": "DataTable/Fish/StaticFishData.json",
+    "fish_bait": "DataTable/Fish/StaticFishBaitData.json",
+    "fish_rods": "DataTable/Fish/StaticFishRodData.json",
+    "bank_heist": "DataTable/RobBank/DT_RobBankItemData.json",
+    "stats": "DataTable/PackData/ModifyData/DT_AttributeStaticData.json",
     "localization": "Localization/en/game.json",
 }
-MAPPING_FILES = ("arcs.json", "characters.json", "items.json", "achievements.json")
+# The tables an inventory item can come from; characters and arcs have their own.
+INVENTORY_TABLES = (
+    "inventory",
+    "capital_inventory",
+    "vehicle_inventory",
+    "equipment",
+    "food",
+    "fish",
+    "fish_bait",
+    "fish_rods",
+    "bank_heist",
+)
+# inventory.json covers everything ownable, so it repeats items.json's IDs, and
+# stats.json isn't about items. Neither takes part in the unique ID checks.
+STANDALONE_FILES = ("inventory.json", "stats.json")
+MAPPING_FILES = (
+    "arcs.json",
+    "characters.json",
+    "items.json",
+    "achievements.json",
+    *STANDALONE_FILES,
+)
 RANK_BY_QUALITY = {
     "EItemQuality::ITEM_QUALITY_ORANGE": "S",
     "EItemQuality::ITEM_QUALITY_PURPLE": "A",
@@ -130,6 +158,8 @@ def build_mapping_update(
         "achievements.json": _build_achievement_mapping(
             assets.tables["achievements"], translations
         ),
+        "inventory.json": _build_inventory_mapping(assets.tables, translations),
+        "stats.json": _build_stat_mapping(assets.tables["stats"], translations),
     }
     validate_mappings(output)
 
@@ -214,13 +244,15 @@ def validate_mappings(mappings: dict[str, dict[str, dict[str, Any]]]) -> None:
         for item_id, meta in entries.items():
             if not isinstance(item_id, str) or not item_id:
                 raise MappingUpdateError(f"{filename} contains an invalid item ID")
-            if item_id in locations:
+            standalone = filename in STANDALONE_FILES
+            if not standalone and item_id in locations:
                 raise MappingUpdateError(f"item ID {item_id} appears in {locations[item_id]} and {filename}")
-            locations[item_id] = filename
-            case_key = item_id.casefold()
-            if case_key in folded and folded[case_key] != item_id:
-                raise MappingUpdateError(f"case-insensitive duplicate IDs: {folded[case_key]} and {item_id}")
-            folded[case_key] = item_id
+            if not standalone:
+                locations[item_id] = filename
+                case_key = item_id.casefold()
+                if case_key in folded and folded[case_key] != item_id:
+                    raise MappingUpdateError(f"case-insensitive duplicate IDs: {folded[case_key]} and {item_id}")
+                folded[case_key] = item_id
             if not isinstance(meta, dict):
                 raise MappingUpdateError(f"{filename}:{item_id} must be an object")
             name = meta.get("name")
@@ -236,6 +268,14 @@ def validate_mappings(mappings: dict[str, dict[str, dict[str, Any]]]) -> None:
                     raise MappingUpdateError(f"{filename}:{item_id}.type must be item or cosmetic")
                 if rank not in {"S", "A", "B"}:
                     raise MappingUpdateError(f"{filename}:{item_id}.rank must be S, A, or B")
+            if filename == "inventory.json":
+                for field in ("category", "quality"):
+                    if not isinstance(meta.get(field), str) or not meta[field]:
+                        raise MappingUpdateError(
+                            f"{filename}:{item_id}.{field} must be a non-empty string"
+                        )
+            if filename == "stats.json" and not isinstance(meta.get("percent"), bool):
+                raise MappingUpdateError(f"{filename}:{item_id}.percent must be a boolean")
             if filename == "achievements.json":
                 _validate_achievement_meta(filename, item_id, meta)
 
@@ -443,6 +483,52 @@ def _build_achievement_mapping(
             "rewards": rewards,
         }
     return result
+
+
+def _build_inventory_mapping(
+    tables: dict[str, dict[str, Any]],
+    translations: dict[str, list[tuple[str, str]]],
+) -> dict[str, dict[str, Any]]:
+    """Name everything that can be in an inventory.
+
+    These tables are full of unreleased and internal rows, so a row that can't
+    be named is left out: the export still includes such an item by its ID.
+    """
+    result: dict[str, dict[str, Any]] = {}
+    seen: set[str] = set()
+    for table in INVENTORY_TABLES:
+        for item_id, row in tables[table].items():
+            if not isinstance(row, dict) or item_id.casefold() in seen:
+                continue
+            item_name = row.get("ItemName")
+            item_type = row.get("ItemType")
+            quality = row.get("ItemQuality")
+            if not all(isinstance(value, str) for value in (item_type, quality)):
+                continue
+            try:
+                name = _translate_name(item_id, item_name or {}, translations).strip()
+            except MappingUpdateError:
+                continue
+            seen.add(item_id.casefold())
+            result[item_id] = {
+                "name": name,
+                "category": item_type.rsplit("ITEM_TYPE_", 1)[-1].casefold(),
+                "quality": quality.rsplit("ITEM_QUALITY_", 1)[-1].casefold(),
+            }
+    return dict(sorted(result.items(), key=lambda pair: (pair[0].casefold(), pair[0])))
+
+
+def _build_stat_mapping(
+    rows: dict[str, Any],
+    translations: dict[str, list[tuple[str, str]]],
+) -> dict[str, dict[str, Any]]:
+    return {
+        stat_id: {
+            "name": _translate_name(stat_id, row["AttributeText"], translations).strip(),
+            "percent": bool(row.get("bShowPercent")),
+        }
+        for stat_id, row in sorted(rows.items(), key=lambda pair: (pair[0].casefold(), pair[0]))
+    }
 
 
 def _reward_candidate_ids(tables: dict[str, dict[str, Any]]) -> list[str]:

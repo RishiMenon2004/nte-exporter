@@ -80,7 +80,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply:
         print(
             "applied: mappings/arcs.json, mappings/characters.json, "
-            "mappings/items.json, mappings/achievements.json"
+            "mappings/items.json, mappings/achievements.json, "
+            "mappings/inventory.json, mappings/stats.json"
         )
     return 1 if args.check and result.change_count else 0
 

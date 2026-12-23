@@ -14,7 +14,12 @@
   "ST_Item": {
     "dice_normal": "Fabricated Dice",
     "ticket_03": "New Ticket",
-    "unused_item": "Not A Pull Reward"
+    "unused_item": "Not A Pull Reward",
+    "module_2": "Type II Module",
+    "core_test": "Test Cartridge",
+    "food_10": "Test Soup",
+    "crit": "CRIT Rate",
+    "atk": "ATK"
   },
   "ST_Appearance": {
     "glider_2000": "Inventory Glider"
