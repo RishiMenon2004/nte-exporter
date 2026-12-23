@@ -23,6 +23,7 @@ SITES = {
             "open_url": f"{CHIZ_PINK_URL}/pulls/import-external",
             "skip_banners": (MYSTERY_BOX_BANNER_ID,),  # The site doesn't track these.
             "inventory": True,
+            "achievements": True,
         },
     },
     "ntewiz": {

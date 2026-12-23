@@ -1,8 +1,7 @@
 # Supporting direct import
 
 This guide is for tracker sites that want to accept pulls, and optionally the
-inventory, straight from the NTE
-History Exporter GUI. Normally the user downloads export files and drags them into
+inventory and achievements, straight from the NTE History Exporter GUI. Normally the user downloads export files and drags them into
 your import page. With direct import, the user clicks **Import in &lt;your site&gt;**
 and the GUI sends the capture and opens your site on it, with no files involved.
 The encrypted package it sends is called a drop.
@@ -63,8 +62,13 @@ It is the [inventory file](export-format.md) without `characters`, `arcs` and
 `equipment`. `scan` is unchanged, so it still counts those and carries any
 `warnings`. Check them before treating an absent item as zero.
 
-Tell the entries apart by `format`, and don't rely on their order. A capture of only
-the inventory sends a drop with no pull exports. Achievements are never sent.
+`"achievements": True` adds the achievements the same way, with
+`"format": "nte-achievement-export"`. This entry is exactly the
+[achievement file](export-format.md).
+
+Tell the entries apart by `format`, ignore ones you don't know, and don't rely on
+their order. The user picks what to capture, so a drop can hold any of these without
+the others, including no pull exports at all.
 
 A site can ask for some banners to be left out. For example, Chiz.Pink doesn't
 receive Mystery Box exports. If that leaves nothing to send, no drop is sent.
@@ -259,6 +263,7 @@ A site with direct import has a `drop` setting:
         "open_url": "https://example.com/import/external",
         "skip_banners": (),  # Banner IDs your site doesn't take.
         "inventory": False,  # True to also receive the inventory's items.
+        "achievements": False,  # True to also receive achievements.
     },
 },
 ```

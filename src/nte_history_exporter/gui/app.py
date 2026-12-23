@@ -39,7 +39,9 @@ LIST_OPEN_FOLDERS_SCRIPT = (
 TEXT = theme.TEXT
 
 
-def drop_plaintext(drop: dict, payloads: list[str], inventory: str | None = None) -> str | None:
+def drop_plaintext(
+    drop: dict, payloads: list[str], inventory: str | None = None, achievements: str | None = None
+) -> str | None:
     """Group a capture into the document a direct import drop carries.
 
     ``drop`` is the site's setting from ``trackers.SITES``. Returns None if the
@@ -53,6 +55,8 @@ def drop_plaintext(drop: dict, payloads: list[str], inventory: str | None = None
         for section in DROP_OMITS:
             document.pop(section, None)
         exports.append(document)
+    if achievements is not None and drop.get("achievements"):
+        exports.append(json.loads(achievements))
     if not exports:
         return None
     return json.dumps({"version": 1, "exports": exports}, ensure_ascii=False, separators=(",", ":"))
@@ -95,6 +99,7 @@ class Bridge:
         self._closing_confirmed = False
         self._payloads: list[str] = []  # Exports from the latest capture.
         self._inventory_payload: str | None = None
+        self._achievement_payload: str | None = None
         self._pending_exports: list[dict] = []
         self._pending_account: list[tuple[Path, str]] = []  # Achievements and inventory.
         self._account_written = False
@@ -157,6 +162,7 @@ class Bridge:
             self._pages.clear()
             self._payloads = []
             self._inventory_payload = None
+            self._achievement_payload = None
             self._pending_exports = []
             self._pending_account = []
             self._account_written = False
@@ -222,13 +228,13 @@ class Bridge:
             return None
         drop = site.get("drop")
         with self._lock:
-            payloads, inventory = list(self._payloads), self._inventory_payload
-        if not drop:
-            return None
-        plaintext = drop_plaintext(drop, payloads, inventory)
+            plaintext = self._drop_plaintext(drop) if drop else None
         if plaintext is None:
             return None
         return {"upload_url": drop["upload_url"], "plaintext": plaintext}
+
+    def _drop_plaintext(self, drop: dict) -> str | None:
+        return drop_plaintext(drop, self._payloads, self._inventory_payload, self._achievement_payload)
 
     def report_drop_failed(self, key: str, reason: str) -> None:
         site = trackers.SITES.get(key)
@@ -261,7 +267,8 @@ class Bridge:
             with self._lock:
                 self._append((TEXT["drop_sent"].format(site=site["label"]), "success"))
                 self._emit("status", text=TEXT["drop_sent"].format(site=site["label"]))
-                # A drop leaves out achievements and most of the inventory.
+                # Unlike pulls, these files are kept: a drop has only part of the
+                # inventory, and a site may not take achievements.
                 self._write_account_files()
             return
         with self._lock:
@@ -339,9 +346,7 @@ class Bridge:
                 **options,
                 reporter=GuiReporter(self.events),
                 stop_requested=self._stop_event.is_set,
-                # Pulls and inventory wait for a choice between files and a
-                # tracker. No tracker takes achievements, so they have no choice.
-                write_files=not {"pulls", "inventory"} & set(options["scans"]),
+                write_files=False,  # The user chooses between files and a tracker.
             )
         except (LibpcapUnavailable, PermissionError) as exc:
             self.events.put(("failed", str(exc), TEXT["capture_permission_hint"]))
@@ -492,6 +497,7 @@ class Bridge:
         exports = result["exports"]
         self._payloads = [export["payload"] for export in exports]
         self._inventory_payload = result.get("inventory_payload")
+        self._achievement_payload = result.get("achievement_payload")
         self._pending_exports = [
             export for export in exports if export.get("json_path") is not None and isinstance(export.get("payload"), str)
         ]
@@ -537,7 +543,7 @@ class Bridge:
             if disabled_msg:
                 btn["disabled"] = True
                 btn["title"] = disabled_msg
-            elif "drop" in site and drop_plaintext(site["drop"], self._payloads, self._inventory_payload) is not None:
+            elif "drop" in site and self._drop_plaintext(site["drop"]) is not None:
                 btn["primary"] = True
             buttons.append(btn)
         if not any(b.get("primary") for b in buttons):

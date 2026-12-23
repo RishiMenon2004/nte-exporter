@@ -5,7 +5,7 @@
 # NTE History Exporter
 
 Export your **Neverness to Everness** pull history, achievements and inventory,
-and import your pulls into a tracker.
+and import them into a tracker.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-0078D6)
 ![Status](https://img.shields.io/badge/status-prototype-orange)
@@ -91,8 +91,8 @@ its import page, so there are no files to drag. Mystery Box exports aren't sent,
 because Chiz.Pink doesn't track them.
 
 If you captured your inventory, your items and their quantities are sent too, but
-not your characters, arcs or equipment. Achievements are never sent. The full
-inventory and achievements are saved to your exports folder as well.
+not your characters, arcs or equipment. Captured achievements are sent as well. The
+full inventory and achievements are also saved to your exports folder.
 
 But clicking **NTEWiz** opens the site with the exports folder alongside it, ready to drag the
 files in. Chiz.Pink does the same if there's no capture yet or sending fails.

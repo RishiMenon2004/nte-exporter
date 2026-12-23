@@ -495,7 +495,7 @@ class BridgeTests(unittest.TestCase):
             ({"scans": ["inventory", "pulls", "nonsense"]}, ("pulls", "inventory"), False),
             ({"scans": ["inventory"]}, ("inventory",), False),
             ({"scans": ["inventory", "achievements"]}, ("achievements", "inventory"), False),
-            ({"scans": ["achievements"]}, ("achievements",), True),
+            ({"scans": ["achievements"]}, ("achievements",), False),
         ):
             with (
                 self.subTest(settings=settings),
@@ -548,13 +548,39 @@ class BridgeTests(unittest.TestCase):
                 for key, value in inventory.items()
                 if key not in ("characters", "arcs", "equipment")
             }
-            self.assertEqual(drop, {"version": 1, "exports": [sent]})
+            achievements = {"format": "nte-achievement-export"}
+            self.assertEqual(drop, {"version": 1, "exports": [sent, achievements]})
 
             with patch("nte_history_exporter.gui.app.webbrowser.open"):
                 self.bridge.open_tracker("chiz_pink", "drop-id.secret")
             saved = json.loads((Path(tmp) / "inventory.json").read_text(encoding="utf-8"))
             self.assertEqual(saved, inventory)
             self.assertTrue((Path(tmp) / "achievements.json").exists())
+
+    def test_achievements_only_capture_can_be_sent_to_chiz_pink(self):
+        document = {"format": "nte-achievement-export", "categories": {"battle": [{"id": "é"}]}}
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "achievements.json"
+            ops = self.ops(
+                (
+                    "finished",
+                    {
+                        "exports": [],
+                        "achievement_path": path,
+                        "achievement_payload": json.dumps(document),
+                        "written": False,
+                    },
+                )
+            )
+            (dialog,) = [op for op in ops if op["op"] == "dialog"]
+            primary = [button["value"] for button in dialog["buttons"] if button.get("primary")]
+            self.assertEqual(primary, ["tracker:chiz_pink"])
+            drop = json.loads(self.bridge.import_drop("chiz_pink")["plaintext"])
+            self.assertEqual(drop, {"version": 1, "exports": [document]})
+
+            with patch("nte_history_exporter.gui.app.webbrowser.open"):
+                self.bridge.open_tracker("chiz_pink", "drop-id.secret")
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), document)
 
     def test_inventory_follows_the_pulls_in_a_drop(self):
         mystery = {"payload": '{"banner": {"id": "Gashapon_MysteryBox"}}'}
@@ -567,14 +593,28 @@ class BridgeTests(unittest.TestCase):
             ["Lottery_LimitedCharacter", "nte-inventory-export"],
         )
 
-    def test_inventory_is_only_sent_to_sites_that_take_it(self):
+    def test_account_data_is_only_sent_to_sites_that_take_it(self):
         site = trackers.SITES["chiz_pink"]
-        drop = {key: value for key, value in site["drop"].items() if key != "inventory"}
-        with TemporaryDirectory() as tmp, patch.dict(trackers.SITES, chiz_pink={**site, "drop": drop}):
-            self.finish_with_inventory(tmp)
-            self.assertIsNone(self.bridge.import_drop("chiz_pink"))
+        for taken, formats in (
+            ((), None),
+            (("inventory",), ["nte-inventory-export"]),
+            (("achievements",), ["nte-achievement-export"]),
+        ):
+            drop = {key: site["drop"][key] for key in ("upload_url", "open_url", *taken)}
+            with (
+                self.subTest(taken=taken),
+                TemporaryDirectory() as tmp,
+                patch.dict(trackers.SITES, chiz_pink={**site, "drop": drop}),
+            ):
+                self.finish_with_inventory(tmp, achievements=True)
+                sent = self.bridge.import_drop("chiz_pink")
+                if formats is None:
+                    self.assertIsNone(sent)
+                else:
+                    exports = json.loads(sent["plaintext"])["exports"]
+                    self.assertEqual([export["format"] for export in exports], formats)
 
-    def test_a_new_capture_forgets_the_last_inventory(self):
+    def test_a_new_capture_forgets_the_last_account_data(self):
         with (
             TemporaryDirectory() as tmp,
             patch(
@@ -582,7 +622,7 @@ class BridgeTests(unittest.TestCase):
                 return_value={"exports": [], "achievement_path": None},
             ),
         ):
-            self.finish_with_inventory(tmp)
+            self.finish_with_inventory(tmp, achievements=True)
             self.bridge.start_capture({"scans": ["pulls"]})
             self.bridge._worker.join(5)
             self.assertIsNone(self.bridge.import_drop("chiz_pink"))
